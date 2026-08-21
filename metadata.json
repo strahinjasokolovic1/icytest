@@ -1,0 +1,6 @@
+{
+  "name": "Icy Tower Arcade",
+  "description": "Icy Tower clone game with physics, combos, unique user access codes, personal high scores, and live global leaderboards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
