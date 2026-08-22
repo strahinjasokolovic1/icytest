@@ -72,8 +72,6 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
             highScore: Math.max(user.highScore, Math.round(score)),
             maxFloor: Math.max(user.maxFloor, maxFloor),
             maxCombo: Math.max(user.maxCombo, maxCombo),
-            gamesPlayed: (user.gamesPlayed || 0) + 1,
-            totalFloorsClimbed: (user.totalFloorsClimbed || 0) + maxFloor,
           };
           setSubmissionResult({
             success: true,

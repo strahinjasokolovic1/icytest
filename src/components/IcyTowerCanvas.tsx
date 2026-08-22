@@ -385,9 +385,13 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
     let animationFrameId: number;
     let lastTime = performance.now();
+    let physicsAccumulator = 0;
+    // Match the published arcade: physics is authored per 60 FPS frame.
+    const FIXED_DT = 1 / 60;
+    const MAX_PHYSICS_STEPS = 5;
 
     const loop = (time: number) => {
-      const dt = Math.min((time - lastTime) / 1000, 0.1);
+      const frameDt = Math.min((time - lastTime) / 1000, 0.1);
       lastTime = time;
 
       const state = gameStateRef.current;
@@ -395,8 +399,24 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       const canvasWidth = 480;
       const canvasHeight = 640;
 
-      // 1. UPDATE PHYSICS
       if (state.isPlaying && !state.isPaused) {
+        physicsAccumulator += frameDt;
+      } else {
+        physicsAccumulator = 0;
+      }
+
+      // 1. UPDATE PHYSICS at a locked 60 Hz so high-refresh screens stay arcade-speed
+      let physicsSteps = 0;
+      while (
+        state.isPlaying &&
+        !state.isPaused &&
+        physicsAccumulator >= FIXED_DT &&
+        physicsSteps < MAX_PHYSICS_STEPS
+      ) {
+        const dt = FIXED_DT;
+        physicsAccumulator -= FIXED_DT;
+        physicsSteps += 1;
+
         state.timeElapsed += dt;
 
         // Gather Inputs
@@ -627,12 +647,18 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
           sound.playGameOver();
           onGameOver(state.score, state.maxFloorReached, state.maxCombo);
         }
+      }
+      if (physicsSteps >= MAX_PHYSICS_STEPS) {
+        physicsAccumulator = 0;
+      }
 
-        // Sync state to UI counters
+      if (physicsSteps > 0) {
         setCurrentScore(Math.round(state.score));
         setCurrentFloor(state.maxFloorReached);
         setCurrentCombo(state.combo);
       }
+
+      const visualScale = Math.min(frameDt * 60, 2.5);
 
       // 2. RENDER CANVAS GRAPHICS
       ctx.clearRect(0, 0, canvasWidth, canvasHeight);
@@ -889,12 +915,12 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       // DRAW PARTICLES & SHARDS
       for (let i = particlesRef.current.length - 1; i >= 0; i--) {
         const p = particlesRef.current[i];
-        p.x += p.vx;
-        p.y += p.vy;
+        p.x += p.vx * visualScale;
+        p.y += p.vy * visualScale;
         if (p.rotation !== undefined && p.vRot !== undefined) {
-          p.rotation += p.vRot;
+          p.rotation += p.vRot * visualScale;
         }
-        p.alpha -= p.isRocketTrail ? 0.045 : p.isShard ? 0.025 : 0.03;
+        p.alpha -= (p.isRocketTrail ? 0.045 : p.isShard ? 0.025 : 0.03) * visualScale;
 
         if (p.alpha <= 0) {
           particlesRef.current.splice(i, 1);
@@ -1019,9 +1045,9 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       // COMBO POPUPS (Clean typography, no emojis)
       for (let i = comboPopupsRef.current.length - 1; i >= 0; i--) {
         const popup = comboPopupsRef.current[i];
-        popup.y -= 1.2;
-        popup.alpha -= 0.018;
-        popup.scale = Math.max(1, popup.scale - 0.02);
+        popup.y -= 1.2 * visualScale;
+        popup.alpha -= 0.018 * visualScale;
+        popup.scale = Math.max(1, popup.scale - 0.02 * visualScale);
 
         if (popup.alpha <= 0) {
           comboPopupsRef.current.splice(i, 1);

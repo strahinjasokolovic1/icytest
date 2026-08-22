@@ -8,7 +8,6 @@ import {
   KeyRound,
   Award,
   Layers,
-  Gamepad2,
   Trophy,
   Pencil,
   X,
@@ -153,7 +152,7 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
           </div>
 
           {/* Center: Quick Stat Pills */}
-          <div className="grid grid-cols-3 gap-2 w-full sm:w-auto">
+          <div className="grid grid-cols-2 gap-2 w-full sm:w-auto">
             <div className="bg-black/70 border border-lime-500/30 p-2.5 rounded-2xl text-center min-w-[88px]">
               <span className="text-[9px] text-zinc-400 uppercase font-black flex items-center justify-center gap-1">
                 <Award className="w-3 h-3 text-lime-400" /> REKORD
@@ -169,15 +168,6 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
               </span>
               <span className="text-sm font-black text-yellow-400 font-mono block">
                 L{user.maxFloor}
-              </span>
-            </div>
-
-            <div className="bg-black/70 border border-emerald-500/30 p-2.5 rounded-2xl text-center min-w-[88px]">
-              <span className="text-[9px] text-zinc-400 uppercase font-black flex items-center justify-center gap-1">
-                <Gamepad2 className="w-3 h-3 text-emerald-400" /> IGARA
-              </span>
-              <span className="text-sm font-black text-emerald-300 font-mono block">
-                {user.gamesPlayed}
               </span>
             </div>
           </div>

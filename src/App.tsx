@@ -65,9 +65,11 @@ export default function App() {
 
   useEffect(() => {
     const savedCode = localStorage.getItem('icy_tower_user_code');
-    if (savedCode) {
+    // Ignore leftover codes from the old local/Firebase demo (GUA-...).
+    if (savedCode && !savedCode.toUpperCase().startsWith('GUA-')) {
       fetchUserData(savedCode);
     } else {
+      localStorage.removeItem('icy_tower_user_code');
       setLoadingUser(false);
     }
     fetchGlobalTop();

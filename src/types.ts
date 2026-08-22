@@ -6,8 +6,6 @@ export interface User {
   highScore: number;
   maxFloor: number;
   maxCombo: number;
-  gamesPlayed: number;
-  totalFloorsClimbed: number;
   createdAt: string;
 }
 
@@ -19,7 +17,6 @@ export interface LeaderboardEntry {
   highScore: number;
   maxFloor: number;
   maxCombo: number;
-  gamesPlayed: number;
   createdAt: string;
   rank?: number;
 }
