@@ -139,7 +139,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   // Initialize toxic bubbles
   const initToxicBubbles = () => {
     const bubbles: ToxicBubble[] = [];
-    for (let i = 0; i < 35; i++) {
+    for (let i = 0; i < 16; i++) {
       bubbles.push({
         x: Math.random() * 480,
         relY: Math.random() * 350 + 10,
@@ -172,11 +172,27 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     // Generate floors 1 to 600
     for (let f = 1; f <= 600; f++) {
       const y = 585 - f * 62;
+      const playLeft = 28;
+      const playRight = canvasWidth - 28;
 
-      // Progressive narrowing at a much gentler, smoother rate
-      const baseNarrow = 250 * Math.pow(0.995, f);
-      const width = Math.max(68, Math.round(baseNarrow + (Math.random() * 16 - 8)));
-      const x = Math.floor(25 + Math.random() * (canvasWidth - 50 - width));
+      let width: number;
+      let x: number;
+
+      // Early floors are narrow and alternate sides so standing still cannot clear them.
+      if (f <= 14) {
+        width = 86 + Math.floor(Math.random() * 28);
+        const maxX = playRight - width;
+        const band = Math.max(8, Math.floor((maxX - playLeft) * 0.38));
+        if (f % 2 === 1) {
+          x = playLeft + Math.floor(Math.random() * band);
+        } else {
+          x = maxX - Math.floor(Math.random() * band);
+        }
+      } else {
+        const baseNarrow = 150 * Math.pow(0.993, f - 14);
+        width = Math.max(68, Math.round(baseNarrow + (Math.random() * 16 - 8)));
+        x = Math.floor(playLeft + Math.random() * Math.max(8, playRight - playLeft - width));
+      }
 
       let type: PlatformType = 'normal';
       const rand = Math.random();
@@ -232,7 +248,9 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     isRocket: boolean = false,
     isShards: boolean = false
   ) => {
-    for (let i = 0; i < count; i++) {
+    const room = Math.max(0, 70 - particlesRef.current.length);
+    const spawn = Math.min(count, room);
+    for (let i = 0; i < spawn; i++) {
       particlesRef.current.push({
         x,
         y,
@@ -385,7 +403,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
     let animationFrameId: number;
     let lastTime = performance.now();
-    let physicsAccumulator = 0;
+    let lastHudMs = 0;
     // Match the published arcade: physics is authored per 60 FPS frame.
     const FIXED_DT = 1 / 60;
     const MAX_PHYSICS_STEPS = 5;
@@ -496,7 +514,12 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         let groundedThisFrame = false;
 
         if (player.vy >= 0) {
-          for (const plat of platformsRef.current) {
+          const approxFloor = Math.round((585 - playerFeet) / 62);
+          const from = Math.max(0, approxFloor - 2);
+          const to = Math.min(platformsRef.current.length - 1, approxFloor + 2);
+
+          for (let i = from; i <= to; i++) {
+            const plat = platformsRef.current[i];
             if (plat.isCracked) continue;
 
             if (
@@ -520,9 +543,9 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
                 // DRAIN & RESET TOXIC SODA TO THE VERY BOTTOM (Far below camera)
                 state.screenBottomY = state.cameraY + canvasHeight + 250;
 
-                addParticles(plat.x + plat.width / 2, plat.y, '#06b6d4', 25, true);
-                addParticles(plat.x + plat.width / 2, plat.y, '#ec4899', 20, true);
-                addParticles(plat.x + plat.width / 2, plat.y, '#fbbf24', 20, true);
+                addParticles(plat.x + plat.width / 2, plat.y, '#06b6d4', 8, true);
+                addParticles(plat.x + plat.width / 2, plat.y, '#ec4899', 6, true);
+                addParticles(plat.x + plat.width / 2, plat.y, '#fbbf24', 6, true);
 
                 triggerComboPopup('NITRO DRAIN! +2000', 2000, player.x, player.y - state.cameraY, '#06b6d4');
               }
@@ -652,7 +675,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         physicsAccumulator = 0;
       }
 
-      if (physicsSteps > 0) {
+      if (physicsSteps > 0 && time - lastHudMs > 80) {
+        lastHudMs = time;
         setCurrentScore(Math.round(state.score));
         setCurrentFloor(state.maxFloorReached);
         setCurrentCombo(state.combo);
@@ -750,7 +774,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
           const pulse = Math.sin(time * 0.008 + (plat.pulsePhase || 0)) * 0.3 + 0.7;
 
           ctx.shadowColor = '#06b6d4';
-          ctx.shadowBlur = 14 * pulse;
+          ctx.shadowBlur = 6 * pulse;
 
           const rocketGrad = ctx.createLinearGradient(plat.x, plat.y, plat.x, plat.y + plat.height);
           rocketGrad.addColorStop(0, '#06b6d4');

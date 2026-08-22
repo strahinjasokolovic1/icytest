@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { sound } from '../lib/audio';
 import { ScoreResponse, User } from '../types';
-import { submitScore } from '../lib/gameClient';
+import { submitScore as submitScoreToServer } from '../lib/gameClient';
 import { GuaranaAvatar } from './GuaranaAvatar';
 import { Trophy, RotateCcw, Flame, Layers, Home } from 'lucide-react';
 
@@ -31,14 +31,14 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   useEffect(() => {
     let isMounted = true;
 
-    const submitScore = async () => {
+    const sendRun = async () => {
       if (!user) {
         setLoading(false);
         return;
       }
 
       try {
-        const data = await submitScore(user.userCode, score, maxFloor, maxCombo);
+        const data = await submitScoreToServer(user.userCode, score, maxFloor, maxCombo);
 
         if (isMounted && data.success) {
           setSubmissionResult(data);
@@ -47,7 +47,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
           if (data.isNewHighScore) {
             sound.playHighScore();
             confetti({
-              particleCount: 100,
+              particleCount: 40,
               spread: 70,
               origin: { y: 0.6 },
             });
@@ -55,36 +55,12 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
         }
       } catch (err) {
         console.error('Error submitting score:', err);
-        if (isMounted && user) {
-          const isNewHighScore = score > user.highScore;
-          const updatedUser: User = {
-            ...user,
-            highScore: Math.max(user.highScore, Math.round(score)),
-            maxFloor: Math.max(user.maxFloor, maxFloor),
-            maxCombo: Math.max(user.maxCombo, maxCombo),
-          };
-          setSubmissionResult({
-            success: true,
-            isNewHighScore,
-            user: updatedUser,
-            rank: 1,
-          });
-          onScoreSubmitted(updatedUser);
-          if (isNewHighScore) {
-            sound.playHighScore();
-            confetti({
-              particleCount: 100,
-              spread: 70,
-              origin: { y: 0.6 },
-            });
-          }
-        }
       } finally {
         if (isMounted) setLoading(false);
       }
     };
 
-    submitScore();
+    sendRun();
 
     return () => {
       isMounted = false;
