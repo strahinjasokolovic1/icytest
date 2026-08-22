@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { User } from '../types';
+import { loginWithCode } from '../lib/gameClient';
 import { GuaranaAvatar } from './GuaranaAvatar';
 import { KeyRound, Shield, CheckCircle2, RefreshCw, ArrowRight } from 'lucide-react';
 
@@ -26,16 +27,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
     setLoading(true);
 
     try {
-      const res = await fetch('/api/auth/access', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userCode: cleanCode }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok || !data.success || !data.user) {
-        throw new Error(data.error || 'Kod nije pronađen.');
+      const data = await loginWithCode(cleanCode);
+      if (!data.user) {
+        throw new Error('Kod nije pronađen.');
       }
 
       setSuccessNotice(`Prijavljen: ${data.user.username}`);

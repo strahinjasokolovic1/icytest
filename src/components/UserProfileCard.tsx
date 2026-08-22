@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { AVATAR_OPTIONS, AvatarOption, User } from '../types';
+import { updateProfile } from '../lib/gameClient';
 import { GuaranaAvatar } from './GuaranaAvatar';
 import {
   Copy,
@@ -62,19 +63,9 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
     setError(null);
 
     try {
-      const res = await fetch('/api/user/update-profile', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userCode: user.userCode,
-          username: trimmed,
-          avatar: selectedAvatar.id,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Greška pri čuvanju profila');
+      const data = await updateProfile(user.userCode, trimmed, selectedAvatar.id);
+      if (!data.user) {
+        throw new Error('Greška pri čuvanju profila');
       }
 
       onUserUpdated(data.user);

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { sound } from '../lib/audio';
 import { ScoreResponse, User } from '../types';
+import { submitScore } from '../lib/gameClient';
 import { GuaranaAvatar } from './GuaranaAvatar';
 import { Trophy, RotateCcw, Flame, Layers, Home } from 'lucide-react';
 
@@ -37,20 +38,9 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
       }
 
       try {
-        const res = await fetch('/api/scores', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userCode: user.userCode,
-            score,
-            maxFloor,
-            maxCombo,
-          }),
-        });
+        const data = await submitScore(user.userCode, score, maxFloor, maxCombo);
 
-        const data: ScoreResponse = await res.json();
-
-        if (isMounted && res.ok && data.success) {
+        if (isMounted && data.success) {
           setSubmissionResult(data);
           onScoreSubmitted(data.user);
 

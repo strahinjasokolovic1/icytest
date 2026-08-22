@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { LeaderboardEntry, User } from '../types';
+import { fetchLeaderboard } from '../lib/gameClient';
 import { GuaranaAvatar } from './GuaranaAvatar';
 import { Trophy, Search, RefreshCw, UserCheck, Medal, Award } from 'lucide-react';
 
@@ -17,12 +18,9 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentUser, onRefresh
   const fetchLeaderboard = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/leaderboard');
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setEntries(data.leaderboard);
-        setTotalPlayers(data.totalPlayers);
-      }
+      const data = await fetchLeaderboard();
+      setEntries(data.leaderboard);
+      setTotalPlayers(data.totalPlayers);
     } catch (err) {
       console.error('Error loading leaderboard:', err);
     } finally {
@@ -34,10 +32,8 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentUser, onRefresh
     fetchLeaderboard();
   }, []);
 
-  const filteredEntries = entries.filter(
-    (e) =>
-      e.username.toLowerCase().includes(search.toLowerCase()) ||
-      e.userCode.toLowerCase().includes(search.toLowerCase())
+  const filteredEntries = entries.filter((e) =>
+    e.username.toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -142,7 +138,7 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentUser, onRefresh
                       )}
                     </div>
                     <div className="text-[10px] font-mono text-zinc-400">
-                      <span>L{entry.maxFloor}</span> • <span className="text-zinc-500">{entry.userCode}</span>
+                      <span>L{entry.maxFloor}</span>
                     </div>
                   </div>
                 </div>

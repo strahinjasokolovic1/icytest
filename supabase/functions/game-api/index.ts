@@ -1,0 +1,169 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+type ResultRow = {
+  id: number;
+  username: string | null;
+  high_score: number | string;
+  time_of_result: string;
+  access_code: string;
+  avatar: string | null;
+  max_floor: number | string | null;
+  max_combo: number | string | null;
+};
+
+function json(status: number, body: Record<string, unknown>) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+function asNumber(value: number | string | null | undefined, fallback = 0) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function toUser(row: ResultRow) {
+  return {
+    id: String(row.id),
+    userCode: row.access_code,
+    username: row.username?.trim() || row.access_code,
+    avatar: row.avatar || "guarana-original",
+    highScore: asNumber(row.high_score),
+    maxFloor: asNumber(row.max_floor),
+    maxCombo: asNumber(row.max_combo),
+    createdAt: row.time_of_result,
+  };
+}
+
+function adminClient() {
+  const url = Deno.env.get("SUPABASE_URL");
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !key) {
+    throw new Error("Missing Supabase service credentials");
+  }
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+async function findByCode(userCode: unknown) {
+  if (!userCode || typeof userCode !== "string" || !userCode.trim()) {
+    return null;
+  }
+  const supabase = adminClient();
+  const { data, error } = await supabase
+    .from("Result")
+    .select("*")
+    .ilike("access_code", userCode.trim().toUpperCase())
+    .maybeSingle();
+  if (error) {
+    console.error(error.message);
+    return null;
+  }
+  return (data as ResultRow | null) ?? null;
+}
+
+async function getRank(highScore: number) {
+  const supabase = adminClient();
+  const { count, error } = await supabase
+    .from("Result")
+    .select("id", { count: "exact", head: true })
+    .gt("high_score", highScore);
+  if (error) {
+    console.error(error.message);
+    return 1;
+  }
+  return (count ?? 0) + 1;
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+  if (req.method !== "POST") {
+    return json(405, { error: "Method not allowed" });
+  }
+
+  try {
+    const body = await req.json().catch(() => ({}));
+    const action = typeof body.action === "string" ? body.action : "";
+
+    if (action === "login" || action === "user") {
+      const row = await findByCode(body.userCode);
+      if (!row) {
+        return json(404, { error: "Kod nije pronađen." });
+      }
+      const user = toUser(row);
+      const rank = await getRank(user.highScore);
+      return json(200, { success: true, isNew: false, user, rank });
+    }
+
+    if (action === "update-profile") {
+      const row = await findByCode(body.userCode);
+      if (!row) {
+        return json(404, { error: "Korisnik nije pronađen." });
+      }
+      const updates: Record<string, string> = {};
+      if (typeof body.username === "string" && body.username.trim()) {
+        updates.username = body.username.trim().substring(0, 20);
+      }
+      if (typeof body.avatar === "string") {
+        updates.avatar = body.avatar;
+      }
+      const supabase = adminClient();
+      const { data, error } = await supabase
+        .from("Result")
+        .update(updates)
+        .eq("id", row.id)
+        .select("*")
+        .single();
+      if (error || !data) {
+        return json(500, { error: "Greška pri čuvanju profila." });
+      }
+      const user = toUser(data as ResultRow);
+      const rank = await getRank(user.highScore);
+      return json(200, { success: true, user, rank });
+    }
+
+    if (action === "submit-score") {
+      const { userCode, score, maxFloor, maxCombo } = body;
+      if (!userCode || typeof score !== "number" || score < 0) {
+        return json(400, { error: "Nevažeći podaci o rezultatu" });
+      }
+      const supabase = adminClient();
+      const { data, error } = await supabase.rpc("submit_game_score", {
+        p_access_code: String(userCode),
+        p_score: Math.round(score),
+        p_floor: Math.round(typeof maxFloor === "number" ? maxFloor : 0),
+        p_combo: Math.round(typeof maxCombo === "number" ? maxCombo : 0),
+      });
+      if (error) {
+        console.error(error.message);
+        return json(500, { error: "Greška pri slanju rezultata." });
+      }
+      const payload = data as { ok?: boolean; error?: string; isNewHighScore?: boolean; row?: ResultRow };
+      if (!payload?.ok || !payload.row) {
+        return json(404, { error: "Korisnički kod nije pronađen" });
+      }
+      const user = toUser(payload.row);
+      const rank = await getRank(user.highScore);
+      return json(200, {
+        success: true,
+        isNewHighScore: Boolean(payload.isNewHighScore),
+        user,
+        rank,
+      });
+    }
+
+    return json(400, { error: "Nepoznata akcija." });
+  } catch (err) {
+    console.error(err);
+    return json(500, { error: "Greška na serveru." });
+  }
+});

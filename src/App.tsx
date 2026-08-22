@@ -7,6 +7,7 @@ import { ControlsGuide } from './components/ControlsGuide';
 import { GameOverModal } from './components/GameOverModal';
 import { GuaranaAvatar } from './components/GuaranaAvatar';
 import { User } from './types';
+import { fetchLeaderboard, fetchUserByCode } from './lib/gameClient';
 import { Zap, Play, Trophy, Layers, Flame, Sparkles } from 'lucide-react';
 
 export default function App() {
@@ -32,9 +33,8 @@ export default function App() {
   // Refresh user data from backend
   const fetchUserData = useCallback(async (code: string) => {
     try {
-      const res = await fetch(`/api/user/${code}`);
-      const data = await res.json();
-      if (res.ok && data.success) {
+      const data = await fetchUserByCode(code);
+      if (data.user) {
         setUser(data.user);
         setUserRank(data.rank);
       } else {
@@ -51,9 +51,8 @@ export default function App() {
   // Fetch top global score
   const fetchGlobalTop = useCallback(async () => {
     try {
-      const res = await fetch('/api/leaderboard');
-      const data = await res.json();
-      if (res.ok && data.success && data.leaderboard.length > 0) {
+      const data = await fetchLeaderboard();
+      if (data.leaderboard.length > 0) {
         const top = data.leaderboard[0];
         setGlobalTopScore(top.highScore);
         setGlobalTopUser(top.username);
