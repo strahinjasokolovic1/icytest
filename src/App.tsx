@@ -8,6 +8,7 @@ import { GameOverModal } from './components/GameOverModal';
 import { GuaranaAvatar } from './components/GuaranaAvatar';
 import { User } from './types';
 import { fetchLeaderboard, fetchUserByCode } from './lib/gameClient';
+import { hasSupabaseConfig } from './lib/supabaseClient';
 import { Zap, Play, Trophy, Layers, Flame, Sparkles } from 'lucide-react';
 
 export default function App() {
@@ -63,6 +64,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!hasSupabaseConfig()) {
+      setLoadingUser(false);
+      return;
+    }
+
     const savedCode = localStorage.getItem('icy_tower_user_code');
     // Ignore leftover codes from the old local/Firebase demo (GUA-...).
     if (savedCode && !savedCode.toUpperCase().startsWith('GUA-')) {
@@ -119,6 +125,21 @@ export default function App() {
     setUser(updatedUser);
     fetchGlobalTop();
   };
+
+  if (!hasSupabaseConfig()) {
+    return (
+      <div className="min-h-screen bg-[#070709] flex items-center justify-center p-6 text-center text-white">
+        <div className="max-w-md space-y-3">
+          <p className="text-lime-400 font-black uppercase tracking-wider">Nedostaje konfiguracija</p>
+          <p className="text-sm text-zinc-400">
+            Na Vercelu dodaj <span className="font-mono text-zinc-200">VITE_SUPABASE_URL</span> i{' '}
+            <span className="font-mono text-zinc-200">VITE_SUPABASE_PUBLISHABLE_KEY</span>, pa uradi Redeploy.
+            Upozorenje da je VITE_ vidljiv u browseru je očekivano za publishable key.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (loadingUser) {
     return (
