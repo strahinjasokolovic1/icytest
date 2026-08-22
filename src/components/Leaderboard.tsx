@@ -15,7 +15,7 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentUser, onRefresh
   const [search, setSearch] = useState('');
   const [totalPlayers, setTotalPlayers] = useState(0);
 
-  const fetchLeaderboard = async () => {
+  const loadLeaderboard = async () => {
     setLoading(true);
     try {
       const data = await fetchLeaderboard();
@@ -29,7 +29,7 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentUser, onRefresh
   };
 
   useEffect(() => {
-    fetchLeaderboard();
+    loadLeaderboard();
   }, []);
 
   const filteredEntries = entries.filter((e) =>
@@ -54,7 +54,7 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentUser, onRefresh
 
         <button
           onClick={() => {
-            fetchLeaderboard();
+            loadLeaderboard();
             if (onRefresh) onRefresh();
           }}
           disabled={loading}
@@ -85,7 +85,7 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentUser, onRefresh
           <div className="text-center py-12 text-zinc-500 text-xs font-mono">Nema rezultata.</div>
         ) : (
           filteredEntries.map((entry) => {
-            const isCurrentUser = currentUser?.userCode === entry.userCode;
+            const isCurrentUser = currentUser?.id === entry.id;
             const isTop1 = entry.rank === 1;
 
             return (
