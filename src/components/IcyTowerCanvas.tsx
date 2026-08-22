@@ -13,7 +13,6 @@ interface IcyTowerCanvasProps {
   onGameStart?: () => void;
   onGameOver: (score: number, maxFloor: number, maxCombo: number) => void;
   onExitToMenu?: () => void;
-  onRestartRequest?: () => void;
 }
 
 interface Particle {
@@ -73,7 +72,6 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   onGameStart,
   onGameOver,
   onExitToMenu,
-  onRestartRequest,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -379,11 +377,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       }
 
       if (e.code === 'KeyR' && !gameStateRef.current.isPlaying) {
-        if (onRestartRequest) {
-          onRestartRequest();
-        } else {
-          startGame();
-        }
+        startGame();
       }
     };
 
@@ -398,7 +392,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, [onRestartRequest]);
+  }, []);
 
   // Main Canvas Render & Physics Loop
   useEffect(() => {
@@ -1217,7 +1211,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
             )}
 
             <button
-              onClick={onRestartRequest || startGame}
+              onClick={startGame}
               className="w-full max-w-xs bg-gradient-to-r from-lime-500 via-emerald-400 to-lime-400 hover:from-lime-400 hover:to-emerald-300 text-black font-black py-4 px-8 rounded-2xl shadow-[0_0_35px_rgba(34,197,94,0.45)] transition-all transform hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center space-x-2.5 text-lg uppercase tracking-wider"
             >
               <Play className="w-6 h-6 fill-current" />

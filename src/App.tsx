@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { AuthModal } from './components/AuthModal';
 import { IcyTowerCanvas } from './components/IcyTowerCanvas';
 import { Leaderboard } from './components/Leaderboard';
@@ -7,7 +7,7 @@ import { ControlsGuide } from './components/ControlsGuide';
 import { GameOverModal } from './components/GameOverModal';
 import { GuaranaAvatar } from './components/GuaranaAvatar';
 import { User } from './types';
-import { fetchLeaderboard, fetchUserByCode, startGameRun } from './lib/gameClient';
+import { fetchLeaderboard, fetchUserByCode } from './lib/gameClient';
 import { hasSupabaseConfig } from './lib/supabaseClient';
 import { Zap, Play, Trophy, Layers, Flame, Sparkles } from 'lucide-react';
 
@@ -23,16 +23,12 @@ export default function App() {
   // Game session & screen flow state
   const [isGameActive, setIsGameActive] = useState(false);
   const [gameSessionKey, setGameSessionKey] = useState(0);
-  const [startingClimb, setStartingClimb] = useState(false);
-  const [startError, setStartError] = useState<string | null>(null);
-  const runTokenRef = useRef<string | null>(null);
 
   // Game over state
   const [gameOverStats, setGameOverStats] = useState<{
     score: number;
     maxFloor: number;
     maxCombo: number;
-    runToken: string | null;
   } | null>(null);
 
   // Refresh user data from backend
@@ -92,46 +88,31 @@ export default function App() {
 
   const handleLogout = () => {
     localStorage.removeItem('icy_tower_user_code');
-    runTokenRef.current = null;
     setUser(null);
     setUserRank(null);
   };
 
-  const beginClimb = useCallback(async () => {
-    if (!user || startingClimb) return;
-    setStartingClimb(true);
-    setStartError(null);
-    try {
-      const { runToken } = await startGameRun(user.userCode);
-      runTokenRef.current = runToken;
-      setGameOverStats(null);
-      setGameSessionKey((k) => k + 1);
-      setIsGameActive(true);
-    } catch (err) {
-      runTokenRef.current = null;
-      setStartError(err instanceof Error ? err.message : 'Greška pri startu partije.');
-    } finally {
-      setStartingClimb(false);
-    }
-  }, [user, startingClimb]);
-
+  // Start a fresh climb from main menu
   const handleStartClimb = () => {
-    void beginClimb();
+    setGameOverStats(null);
+    setGameSessionKey((k) => k + 1);
+    setIsGameActive(true);
   };
 
+  // Game ended
   const handleGameOver = (score: number, maxFloor: number, maxCombo: number) => {
-    const runToken = runTokenRef.current;
-    runTokenRef.current = null;
-    setGameOverStats({ score, maxFloor, maxCombo, runToken });
+    setGameOverStats({ score, maxFloor, maxCombo });
   };
 
+  // Retry from game over modal
   const handleRetryClimb = () => {
-    void beginClimb();
+    setGameOverStats(null);
+    setGameSessionKey((k) => k + 1);
+    setIsGameActive(true);
   };
 
   // Return to main menu
   const handleReturnToMenu = () => {
-    runTokenRef.current = null;
     setGameOverStats(null);
     setIsGameActive(false);
     fetchGlobalTop();
@@ -238,11 +219,7 @@ export default function App() {
               autoStart={true}
               onGameOver={handleGameOver}
               onExitToMenu={handleReturnToMenu}
-              onRestartRequest={handleRetryClimb}
             />
-            {startError && (
-              <p className="text-xs text-red-400 font-semibold mt-3 px-4 text-center">{startError}</p>
-            )}
           </div>
         ) : (
           /* Main Menu Layout: Start Game Hero Card (Left) + Leaderboard (Right) */
@@ -298,15 +275,11 @@ export default function App() {
                 <div className="w-full max-w-sm space-y-3 pb-2">
                   <button
                     onClick={handleStartClimb}
-                    disabled={startingClimb}
-                    className="w-full bg-gradient-to-r from-lime-500 via-emerald-400 to-lime-400 hover:from-lime-400 hover:to-emerald-300 text-black font-black py-4 px-8 rounded-2xl shadow-[0_0_35px_rgba(34,197,94,0.45)] transition-all transform hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center space-x-3 text-lg uppercase tracking-wider group disabled:opacity-60"
+                    className="w-full bg-gradient-to-r from-lime-500 via-emerald-400 to-lime-400 hover:from-lime-400 hover:to-emerald-300 text-black font-black py-4 px-8 rounded-2xl shadow-[0_0_35px_rgba(34,197,94,0.45)] transition-all transform hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center space-x-3 text-lg uppercase tracking-wider group"
                   >
                     <Play className="w-6 h-6 fill-current transition-transform group-hover:scale-110" />
-                    <span>{startingClimb ? 'PRIPREMA...' : 'ZAPOČNI IGRU'}</span>
+                    <span>ZAPOČNI IGRU</span>
                   </button>
-                  {startError && (
-                    <p className="text-xs text-red-400 font-semibold">{startError}</p>
-                  )}
 
                   <div className="text-[11px] text-zinc-400 font-medium flex items-center justify-center gap-1.5">
                     <Zap className="w-3.5 h-3.5 text-yellow-400 fill-yellow-400" />
@@ -333,12 +306,10 @@ export default function App() {
           score={gameOverStats.score}
           maxFloor={gameOverStats.maxFloor}
           maxCombo={gameOverStats.maxCombo}
-          runToken={gameOverStats.runToken}
           user={user}
           onRetry={handleRetryClimb}
           onGoToMenu={handleReturnToMenu}
           onScoreSubmitted={handleScoreSubmitted}
-          startError={startError}
         />
       )}
     </div>

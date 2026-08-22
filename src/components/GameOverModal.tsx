@@ -10,27 +10,22 @@ interface GameOverModalProps {
   score: number;
   maxFloor: number;
   maxCombo: number;
-  runToken: string | null;
   user: User | null;
   onRetry: () => void;
   onGoToMenu: () => void;
   onScoreSubmitted: (updatedUser: User) => void;
-  startError?: string | null;
 }
 
 export const GameOverModal: React.FC<GameOverModalProps> = ({
   score,
   maxFloor,
   maxCombo,
-  runToken,
   user,
   onRetry,
   onGoToMenu,
   onScoreSubmitted,
-  startError,
 }) => {
   const [submissionResult, setSubmissionResult] = useState<ScoreResponse | null>(null);
-  const [submitError, setSubmitError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -42,16 +37,8 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
         return;
       }
 
-      if (!runToken) {
-        if (isMounted) {
-          setSubmitError('Partija nije važeća.');
-          setLoading(false);
-        }
-        return;
-      }
-
       try {
-        const data = await submitScoreToServer(user.userCode, score, maxFloor, maxCombo, runToken);
+        const data = await submitScoreToServer(user.userCode, score, maxFloor, maxCombo);
 
         if (isMounted && data.success) {
           setSubmissionResult(data);
@@ -67,9 +54,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
           }
         }
       } catch (err) {
-        if (isMounted) {
-          setSubmitError(err instanceof Error ? err.message : 'Greška pri slanju rezultata.');
-        }
+        console.error('Error submitting score:', err);
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -80,7 +65,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [score, maxFloor, maxCombo, runToken, user, onScoreSubmitted]);
+  }, [score, maxFloor, maxCombo, user, onScoreSubmitted]);
 
   const isNewRecord = submissionResult?.isNewHighScore;
 
@@ -152,12 +137,6 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
                 <span>#{submissionResult.rank} mesto</span>
               </span>
             </div>
-          )}
-          {submitError && (
-            <p className="text-xs text-red-400 font-semibold">{submitError}</p>
-          )}
-          {startError && (
-            <p className="text-xs text-red-400 font-semibold">{startError}</p>
           )}
         </div>
 

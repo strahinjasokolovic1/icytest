@@ -40,18 +40,13 @@ export async function updateProfile(
   return invokeGameApi('update-profile', { userCode, username, avatar });
 }
 
-export async function startGameRun(userCode: string): Promise<{ runToken: string }> {
-  return invokeGameApi('start-run', { userCode });
-}
-
 export async function submitScore(
   userCode: string,
   score: number,
   maxFloor: number,
-  maxCombo: number,
-  runToken: string
+  maxCombo: number
 ): Promise<ScoreResponse> {
-  return invokeGameApi('submit-score', { userCode, runToken, score, maxFloor, maxCombo });
+  return invokeGameApi('submit-score', { userCode, score, maxFloor, maxCombo });
 }
 
 export async function fetchLeaderboard(): Promise<{ leaderboard: LeaderboardEntry[]; totalPlayers: number }> {
