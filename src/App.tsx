@@ -132,9 +132,7 @@ export default function App() {
         <div className="max-w-md space-y-3">
           <p className="text-lime-400 font-black uppercase tracking-wider">Nedostaje konfiguracija</p>
           <p className="text-sm text-zinc-400">
-            Na Vercelu dodaj <span className="font-mono text-zinc-200">VITE_SUPABASE_URL</span> i{' '}
-            <span className="font-mono text-zinc-200">VITE_SUPABASE_PUBLISHABLE_KEY</span>, pa uradi Redeploy.
-            Upozorenje da je VITE_ vidljiv u browseru je očekivano za publishable key.
+            Konfiguracija za ovaj deploy nije učitana. Proveri environment variables na hostingu i uradi novi deploy.
           </p>
         </div>
       </div>
