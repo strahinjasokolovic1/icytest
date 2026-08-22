@@ -1,8 +1,8 @@
-import { supabase } from './supabaseClient';
+import { getSupabase } from './supabaseClient';
 import type { LeaderboardEntry, ScoreResponse, User } from '../types';
 
 async function invokeGameApi<T>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
-  const { data, error } = await supabase.functions.invoke('game-api', {
+  const { data, error } = await getSupabase().functions.invoke('game-api', {
     body: { action, ...payload },
   });
 
@@ -50,7 +50,7 @@ export async function submitScore(
 }
 
 export async function fetchLeaderboard(): Promise<{ leaderboard: LeaderboardEntry[]; totalPlayers: number }> {
-  const { data, error, count } = await supabase
+  const { data, error, count } = await getSupabase()
     .from('leaderboard')
     .select('id, username, high_score, time_of_result, avatar, max_floor, max_combo', { count: 'exact' })
     .order('high_score', { ascending: false })
