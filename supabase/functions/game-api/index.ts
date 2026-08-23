@@ -102,7 +102,8 @@ Deno.serve(async (req: Request) => {
       }
       const user = toUser(row);
       const rank = await getRank(user.highScore);
-      return json(200, { success: true, isNew: false, user, rank });
+      const needsProfile = !row.username?.trim();
+      return json(200, { success: true, isNew: needsProfile, needsProfile, user, rank });
     }
 
     if (action === "update-profile") {

@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { User } from '../types';
-import { loginWithCode } from '../lib/gameClient';
+import { AVATAR_OPTIONS, AvatarOption, User } from '../types';
+import { loginWithCode, updateProfile } from '../lib/gameClient';
 import { GuaranaAvatar } from './GuaranaAvatar';
-import { KeyRound, Shield, CheckCircle2, RefreshCw, ArrowRight } from 'lucide-react';
+import { KeyRound, Shield, CheckCircle2, RefreshCw, ArrowRight, UserRound } from 'lucide-react';
 
 interface AuthModalProps {
   onSuccess: (user: User) => void;
@@ -13,6 +13,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
+  const [needsProfile, setNeedsProfile] = useState(false);
+  const [verifiedCode, setVerifiedCode] = useState<string | null>(null);
+  const [username, setUsername] = useState('');
+  const [selectedAvatar, setSelectedAvatar] = useState<AvatarOption>(AVATAR_OPTIONS[0]);
+
+  const finishLogin = (user: User) => {
+    setSuccessNotice(`Prijavljen: ${user.username}`);
+    localStorage.setItem('icy_tower_user_code', user.userCode);
+    setTimeout(() => {
+      onSuccess(user);
+    }, 400);
+  };
+
+  const resetSetupIfCodeChanged = (nextCode: string) => {
+    const clean = nextCode.trim().toUpperCase();
+    if (verifiedCode && clean !== verifiedCode) {
+      setNeedsProfile(false);
+      setVerifiedCode(null);
+      setUsername('');
+      setSelectedAvatar(AVATAR_OPTIONS[0]);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -27,17 +49,34 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
     setLoading(true);
 
     try {
+      if (needsProfile && verifiedCode === cleanCode) {
+        const trimmedName = username.trim();
+        if (!trimmedName) {
+          setError('Unesite nadimak.');
+          setLoading(false);
+          return;
+        }
+
+        const saved = await updateProfile(cleanCode, trimmedName, selectedAvatar.id);
+        if (!saved.user) {
+          throw new Error('Greška pri čuvanju profila.');
+        }
+        finishLogin(saved.user);
+        return;
+      }
+
       const data = await loginWithCode(cleanCode);
       if (!data.user) {
         throw new Error('Kod nije pronađen.');
       }
 
-      setSuccessNotice(`Prijavljen: ${data.user.username}`);
-      localStorage.setItem('icy_tower_user_code', data.user.userCode);
+      if (data.needsProfile) {
+        setNeedsProfile(true);
+        setVerifiedCode(data.user.userCode || cleanCode);
+        return;
+      }
 
-      setTimeout(() => {
-        onSuccess(data.user);
-      }, 400);
+      finishLogin(data.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Greška.');
     } finally {
@@ -56,14 +95,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
 
         <div className="text-center mb-6">
           <div className="inline-flex items-center justify-center mb-3">
-            <GuaranaAvatar avatarId="guarana-original" size={68} showGlow />
+            <GuaranaAvatar
+              avatarId={needsProfile ? selectedAvatar.id : 'guarana-original'}
+              size={68}
+              showGlow
+            />
           </div>
 
           <h2 className="text-2xl sm:text-3xl font-black italic tracking-tighter text-white">
             GUARANA <span className="text-lime-400">NO SLEEP</span> CLIMB
           </h2>
           <p className="mt-2 text-xs text-zinc-400 font-semibold">
-            Unesite kod koji ste dobili. Nema registracije.
+            {needsProfile
+              ? 'Prvi put na ovom kodu — izaberi nadimak i sovu.'
+              : 'Unesite kod koji ste dobili. Nema registracije.'}
           </p>
         </div>
 
@@ -92,8 +137,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
               type="text"
               value={code}
               onChange={(e) => {
-                setCode(e.target.value.toUpperCase());
+                const next = e.target.value.toUpperCase();
+                setCode(next);
                 setError(null);
+                resetSetupIfCodeChanged(next);
               }}
               placeholder="UNESITE KOD"
               maxLength={20}
@@ -101,6 +148,55 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
               required
             />
           </div>
+
+          {needsProfile && (
+            <div className="space-y-4 animate-fade-in">
+              <div>
+                <label className="text-xs font-black uppercase tracking-wider text-lime-400 flex items-center space-x-1.5 mb-1.5">
+                  <UserRound className="w-3.5 h-3.5" />
+                  <span>NADIMAK</span>
+                </label>
+                <input
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Unesite nadimak"
+                  maxLength={20}
+                  className="w-full bg-black/80 border-2 border-zinc-800 focus:border-lime-400 rounded-2xl px-4 py-3.5 text-white text-sm font-bold placeholder:text-zinc-600 focus:outline-none transition-all shadow-inner"
+                  autoFocus
+                />
+                <div className="text-[10px] text-zinc-500 text-right mt-1 font-mono">{username.length}/20</div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-black uppercase tracking-wider text-lime-400 mb-2">
+                  IZABERI SOVU
+                </label>
+                <div className="grid grid-cols-3 gap-2.5">
+                  {AVATAR_OPTIONS.map((avatar) => {
+                    const isSelected = selectedAvatar.id === avatar.id;
+                    return (
+                      <button
+                        key={avatar.id}
+                        type="button"
+                        onClick={() => setSelectedAvatar(avatar)}
+                        className={`p-2.5 rounded-2xl border-2 flex flex-col items-center transition-all ${
+                          isSelected
+                            ? 'bg-lime-500/20 border-lime-400 shadow-[0_0_15px_rgba(34,197,94,0.35)] scale-105'
+                            : 'bg-black/60 border-zinc-800 hover:border-zinc-700 opacity-70 hover:opacity-100'
+                        }`}
+                      >
+                        <GuaranaAvatar avatarId={avatar.id} size={42} />
+                        <span className="text-[10px] font-black mt-1 text-white truncate w-full text-center">
+                          {avatar.tag}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
 
           <button
             type="submit"

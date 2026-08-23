@@ -24,7 +24,9 @@ async function invokeGameApi<T>(action: string, payload: Record<string, unknown>
   return data as T;
 }
 
-export async function loginWithCode(userCode: string): Promise<{ user: User; rank: number }> {
+export async function loginWithCode(
+  userCode: string
+): Promise<{ user: User; rank: number; needsProfile?: boolean }> {
   return invokeGameApi('login', { userCode });
 }
 
