@@ -83,6 +83,24 @@ async function getRank(highScore: number) {
   return (count ?? 0) + 1;
 }
 
+function escapeIlike(value: string) {
+  return value.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
+}
+
+async function isUsernameTaken(username: string, exceptId: number) {
+  const supabase = adminClient();
+  const { count, error } = await supabase
+    .from("Result")
+    .select("id", { count: "exact", head: true })
+    .ilike("username", escapeIlike(username))
+    .neq("id", exceptId);
+  if (error) {
+    console.error(error.message);
+    return true;
+  }
+  return (count ?? 0) > 0;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -113,7 +131,15 @@ Deno.serve(async (req: Request) => {
       }
       const updates: Record<string, string> = {};
       if (typeof body.username === "string" && body.username.trim()) {
-        updates.username = body.username.trim().substring(0, 20);
+        const nextName = body.username.trim().substring(0, 20);
+        const currentName = row.username?.trim() ?? "";
+        if (nextName.toLowerCase() !== currentName.toLowerCase()) {
+          const taken = await isUsernameTaken(nextName, row.id);
+          if (taken) {
+            return json(400, { error: "Taj nadimak je već zauzet." });
+          }
+        }
+        updates.username = nextName;
       }
       if (typeof body.avatar === "string") {
         updates.avatar = body.avatar;

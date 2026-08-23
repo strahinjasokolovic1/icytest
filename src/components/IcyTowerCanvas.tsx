@@ -404,6 +404,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     let animationFrameId: number;
     let lastTime = performance.now();
     let lastHudMs = 0;
+    let physicsAccumulator = 0;
     // Match the published arcade: physics is authored per 60 FPS frame.
     const FIXED_DT = 1 / 60;
     const MAX_PHYSICS_STEPS = 5;
