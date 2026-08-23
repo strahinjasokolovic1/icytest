@@ -3,7 +3,7 @@ import { sound } from '../lib/audio';
 import { User } from '../types';
 import { GuaranaAvatar } from './GuaranaAvatar';
 import { getAvatarImage } from '../lib/avatarImages';
-import { Volume2, VolumeX, Pause, Play, Smartphone, Zap, Flame, Home } from 'lucide-react';
+import { Volume2, VolumeX, Pause, Play, Smartphone, Zap, Home } from 'lucide-react';
 
 interface IcyTowerCanvasProps {
   user: User | null;
@@ -83,7 +83,6 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   const [isPaused, setIsPaused] = useState(false);
   const [currentScore, setCurrentScore] = useState(0);
   const [currentFloor, setCurrentFloor] = useState(0);
-  const [currentCombo, setCurrentCombo] = useState(0);
 
   // Mobile control touch & tilt flags
   const touchLeftRef = useRef(false);
@@ -328,7 +327,6 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     setIsPaused(false);
     setCurrentScore(0);
     setCurrentFloor(0);
-    setCurrentCombo(0);
     if (onGameStart) {
       onGameStart();
     }
@@ -680,7 +678,6 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         lastHudMs = time;
         setCurrentScore(Math.round(state.score));
         setCurrentFloor(state.maxFloorReached);
-        setCurrentCombo(state.combo);
       }
 
       const visualScale = Math.min(frameDt * 60, 2.5);
@@ -1119,35 +1116,27 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   }, [onGameOver, user, globalTopScore, globalTopUser, tiltEnabled]);
 
   return (
-    <div className="flex flex-col items-center w-full max-w-lg mx-auto">
+    <div className="flex flex-col items-center w-full max-w-lg mx-auto min-w-0 overflow-x-hidden">
       {/* Game Header Stats Bar */}
-      <div className="w-full bg-zinc-950 border-2 border-b-0 border-lime-500/40 rounded-t-3xl p-3 sm:p-4 flex items-center justify-between shadow-2xl text-white">
-        <div className="flex items-center space-x-2.5">
-          <div className="bg-black/90 border border-lime-500/40 px-3 py-1.5 rounded-2xl shadow-inner">
-            <span className="text-[10px] text-lime-400 block font-black uppercase tracking-wider">REZULTAT</span>
-            <span className="text-xl font-black text-lime-400 font-mono tracking-tight">{currentScore}</span>
+      <div className="w-full bg-zinc-950 border-2 border-b-0 border-lime-500/40 rounded-t-3xl px-2 py-2 sm:p-4 flex items-center justify-between gap-2 min-w-0 shadow-2xl text-white">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+          <div className="bg-black/90 border border-lime-500/40 px-2 py-1 sm:px-3 sm:py-1.5 rounded-2xl shadow-inner">
+            <span className="text-[9px] sm:text-[10px] text-lime-400 block font-black uppercase tracking-wider">REZULTAT</span>
+            <span className="text-base sm:text-xl font-black text-lime-400 font-mono tracking-tight tabular-nums">{currentScore}</span>
           </div>
 
-          <div className="bg-black/90 border border-yellow-500/40 px-3 py-1.5 rounded-2xl shadow-inner">
-            <span className="text-[10px] text-yellow-400 block font-black uppercase tracking-wider">SPRAT</span>
-            <span className="text-xl font-black text-yellow-400 font-mono tracking-tight">L{currentFloor}</span>
+          <div className="bg-black/90 border border-yellow-500/40 px-2 py-1 sm:px-3 sm:py-1.5 rounded-2xl shadow-inner">
+            <span className="text-[9px] sm:text-[10px] text-yellow-400 block font-black uppercase tracking-wider">SPRAT</span>
+            <span className="text-base sm:text-xl font-black text-yellow-400 font-mono tracking-tight">L{currentFloor}</span>
           </div>
         </div>
 
-        {/* Combo Badge */}
-        {currentCombo > 0 && (
-          <div className="animate-pulse bg-gradient-to-r from-yellow-500 via-amber-500 to-red-500 text-black font-black px-3.5 py-1 rounded-full text-xs uppercase tracking-widest shadow-lg shadow-yellow-500/20 flex items-center space-x-1">
-            <Flame className="w-3.5 h-3.5 fill-black" />
-            <span>COMBO x{currentCombo}</span>
-          </div>
-        )}
-
         {/* Game Controls */}
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           {onExitToMenu && (
             <button
               onClick={onExitToMenu}
-              className="p-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors border border-zinc-700 active:scale-95 flex items-center space-x-1"
+              className="p-2 sm:p-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors border border-zinc-700 active:scale-95 flex items-center space-x-1"
               title="Povratak u glavni meni"
             >
               <Home className="w-4 h-4" />
@@ -1157,7 +1146,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
           <button
             onClick={toggleMute}
-            className="p-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 transition-colors border border-zinc-700 active:scale-95"
+            className="p-2 sm:p-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 transition-colors border border-zinc-700 active:scale-95"
             title={isMuted ? 'Uključi Zvuk' : 'Isključi Zvuk'}
           >
             {isMuted ? <VolumeX className="w-5 h-5 text-red-400" /> : <Volume2 className="w-5 h-5 text-lime-400" />}
@@ -1169,7 +1158,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
                 setIsPaused((prev) => !prev);
                 gameStateRef.current.isPaused = !gameStateRef.current.isPaused;
               }}
-              className="p-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 transition-colors border border-zinc-700 active:scale-95"
+              className="p-2 sm:p-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 transition-colors border border-zinc-700 active:scale-95"
               title={isPaused ? 'Nastavi igru' : 'Pauziraj igru'}
             >
               {isPaused ? <Play className="w-5 h-5 text-lime-400" /> : <Pause className="w-5 h-5 text-yellow-400" />}

@@ -158,7 +158,7 @@ export default function App() {
   return (
     <div
       className={`min-h-screen bg-[#070709] text-white font-sans antialiased selection:bg-lime-500 selection:text-black ${
-        isGameActive ? 'flex flex-col justify-center items-center p-2 sm:p-4' : 'pb-10'
+        isGameActive ? 'flex flex-col justify-center items-center p-2 sm:p-4 overflow-x-hidden' : 'pb-10'
       }`}
     >
       {/* Header (Hidden while in dedicated game mode) */}
