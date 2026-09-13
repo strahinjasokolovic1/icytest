@@ -9,20 +9,22 @@ const CANVAS_WIDTH = 480;
 const CANVAS_HEIGHT = 640;
 const GROUND_Y = 585;
 const FLOOR_GAP = 144; // ~90% of a normal jump apex (~160px)
-const MIN_LIQUID_FILL = 28;
-const INITIAL_LIQUID_FILL = 36;
+const INITIAL_LIQUID_Y = GROUND_Y + 24;
 const LIQUID_RISE_PER_SEC = 26;
-const PLAYER_SIZE = 42;
+const PLAYER_SIZE = 48; // ~15% larger than 42
 const COMBO_TIMEOUT_SEC = 3;
-const WALL_BOUNCE_BOOST = 1.14;
-const WALL_BOUNCE_REVERSE_BOOST = 1.22;
-const WALL_BOUNCE_MIN_SPEED = 6.2;
-const WALL_BOUNCE_MAX_SPEED = 11.2;
-const RUN_MAX_SPEED = 9.6;
+const WALL_BOUNCE_BOOST = 1.18;
+const WALL_BOUNCE_REVERSE_BOOST = 1.28;
+const WALL_BOUNCE_MIN_SPEED = 6.4;
+const WALL_BOUNCE_MAX_SPEED = 14.8;
+const RUN_MAX_SPEED = 7.2;
+const RUN_MOMENTUM_PER_SEC = 2.5;
 const ROCKET_MAX_SPEED = 11.5;
 const GRAVITY = 0.48;
 const NORMAL_JUMP_VY = -12.4;
-const SUPER_JUMP_SPEED_THRESHOLD = 4.5;
+const SUPER_JUMP_SPEED_THRESHOLD = 5.2;
+const TILT_DEADZONE = 0.07;
+const TILT_FULL_GAMMA = 18;
 
 export function getIsDesktopPlayfield() {
   if (typeof window === 'undefined') return false;
@@ -134,7 +136,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     lastLandTime: 0,
     cameraY: 0,
     targetCameraY: 0,
-    liquidFill: INITIAL_LIQUID_FILL,
+    liquidY: INITIAL_LIQUID_Y,
     liquidDrainTo: null as number | null,
     timeElapsed: 0,
     rocketFlightTimer: 0,
@@ -142,7 +144,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   const canvasSizeRef = useRef({ width: CANVAS_WIDTH, height: CANVAS_HEIGHT });
   const stageRef = useRef<HTMLDivElement | null>(null);
 
-  // Player physics ref (42x42px avatar head)
+  // Player physics ref (avatar head)
   const playerRef = useRef({
     x: 220,
     y: GROUND_Y - PLAYER_SIZE,
@@ -340,7 +342,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       lastLandTime: 0,
       cameraY: 0,
       targetCameraY: 0,
-      liquidFill: INITIAL_LIQUID_FILL,
+      liquidY: INITIAL_LIQUID_Y,
       liquidDrainTo: null as number | null,
       timeElapsed: 0,
       rocketFlightTimer: 0,
@@ -429,7 +431,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   useEffect(() => {
     const handleOrientation = (e: DeviceOrientationEvent) => {
       if (e.gamma !== null && e.gamma !== undefined) {
-        const normalized = Math.max(-1, Math.min(1, e.gamma / 28));
+        const normalized = Math.max(-1, Math.min(1, e.gamma / TILT_FULL_GAMMA));
         tiltAngleRef.current = normalized;
       }
     };
@@ -534,37 +536,58 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         const jumpHeld =
           keysRef.current['Space'] || keysRef.current['ArrowUp'] || keysRef.current['KeyW'];
         const tiltVal = tiltEnabled ? tiltAngleRef.current : 0;
-        const pushingLeft = left || tiltVal < -0.12;
-        const pushingRight = right || tiltVal > 0.12;
+        const pushingLeft = left || tiltVal < -TILT_DEADZONE;
+        const pushingRight = right || tiltVal > TILT_DEADZONE;
 
-        // Horizontal Movement Physics
-        const maxSpeed = player.isRocketFlying ? ROCKET_MAX_SPEED : WALL_BOUNCE_MAX_SPEED;
-        const runCap = player.isRocketFlying ? ROCKET_MAX_SPEED : RUN_MAX_SPEED;
-        const wallBoosted = Math.abs(player.vx) > runCap;
-        const accel = player.isGrounded ? 0.78 : 0.58;
+        // Horizontal movement: hold a direction to build speed; walls add more.
+        const momentumMax = player.isRocketFlying ? ROCKET_MAX_SPEED : WALL_BOUNCE_MAX_SPEED;
+        const runCap = player.isRocketFlying
+          ? ROCKET_MAX_SPEED
+          : Math.min(momentumMax, RUN_MAX_SPEED + player.runTime * RUN_MOMENTUM_PER_SEC);
+        const accel = player.isGrounded ? 0.82 : 0.64;
+        const tiltMag = Math.abs(tiltVal);
 
-        if (Math.abs(tiltVal) > 0.12) {
-          const smoothTilt = Math.sign(tiltVal) * Math.pow(Math.abs(tiltVal), 1.2);
-          player.vx += smoothTilt * accel * 0.88;
+        if (tiltMag > TILT_DEADZONE) {
+          const smoothTilt = Math.sign(tiltVal) * Math.pow(tiltMag, 1.05);
+          player.vx += smoothTilt * accel * 1.22;
           player.facingRight = tiltVal > 0;
-          player.runTime += dt;
         } else if (left) {
           player.vx -= accel;
           player.facingRight = false;
-          player.runTime += dt;
         } else if (right) {
           player.vx += accel;
           player.facingRight = true;
+        }
+
+        const holdingDir = pushingLeft || pushingRight;
+        const movingWithInput =
+          (pushingRight && player.vx >= 0) || (pushingLeft && player.vx <= 0);
+        if (holdingDir && movingWithInput) {
           player.runTime += dt;
+        } else if (holdingDir) {
+          player.runTime = Math.max(0, player.runTime - dt * 3);
         } else {
           player.runTime = Math.max(0, player.runTime - dt * 2);
         }
 
-        // Apply friction; keep wall-boosted speed above run cap until it decays
-        const friction = player.isRocketFlying ? 0.96 : 0.94;
+        const friction = player.isRocketFlying
+          ? 0.965
+          : movingWithInput
+            ? 0.993
+            : holdingDir
+              ? 0.88
+              : 0.955;
         player.vx *= friction;
-        if (wallBoosted) {
-          player.vx = Math.max(-maxSpeed, Math.min(maxSpeed, player.vx));
+
+        const absVx = Math.abs(player.vx);
+        if (absVx > momentumMax) {
+          player.vx = Math.sign(player.vx) * momentumMax;
+        } else if (absVx > runCap) {
+          // Keep wall-chain speed while holding the bounce direction.
+          if (!movingWithInput) {
+            const decayed = Math.sign(player.vx) * Math.max(runCap, absVx * 0.97);
+            player.vx = decayed;
+          }
         } else {
           player.vx = Math.max(-runCap, Math.min(runCap, player.vx));
         }
@@ -572,14 +595,15 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         const applySpeedJump = (speedAbs: number, withParticles: boolean) => {
           const isSuperJump = speedAbs > SUPER_JUMP_SPEED_THRESHOLD;
           if (isSuperJump) {
-            player.vy = Math.max(-19.0, -12.5 - (speedAbs - SUPER_JUMP_SPEED_THRESHOLD) * 0.9);
+            const extra = (speedAbs - 3.4) * 0.82;
+            player.vy = Math.max(-20.6, NORMAL_JUMP_VY - extra);
             sound.playSuperJump(state.combo);
             if (withParticles) {
               addParticles(player.x + player.width / 2, player.y + player.height, '#22c55e', 14);
             }
           } else {
             player.vy = NORMAL_JUMP_VY;
-            sound.playJump(Math.min(1, speedAbs / runCap));
+            sound.playJump(Math.min(1, speedAbs / Math.max(1, runCap)));
             if (withParticles) {
               addParticles(player.x + player.width / 2, player.y + player.height, '#84cc16', 7);
             }
@@ -643,10 +667,11 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
           const boost = reversedInput ? WALL_BOUNCE_REVERSE_BOOST : WALL_BOUNCE_BOOST;
           const newSpeed = Math.min(
             WALL_BOUNCE_MAX_SPEED,
-            Math.max(incomingSpeed, WALL_BOUNCE_MIN_SPEED) * boost
+            Math.max(incomingSpeed, WALL_BOUNCE_MIN_SPEED) * boost + 0.55
           );
           player.vx = (hitLeft ? 1 : -1) * newSpeed;
           player.facingRight = hitLeft;
+          player.runTime = Math.min(4, player.runTime + 0.35);
         } else if (player.x < leftWall) {
           player.x = leftWall;
         } else if (player.x > rightWall) {
@@ -694,8 +719,12 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
                 player.vy = -23.5;
                 player.isGrounded = false;
 
-                // Cut the on-screen soda height in half (always stays in frame).
-                state.liquidDrainTo = Math.max(MIN_LIQUID_FILL, state.liquidFill * 0.5);
+                // Drop the soda surface so the currently visible height halves.
+                const viewBottom = state.cameraY + canvasHeight;
+                const visible = Math.max(0, viewBottom - state.liquidY);
+                if (visible > 0) {
+                  state.liquidDrainTo = viewBottom - visible * 0.5;
+                }
 
                 addParticles(plat.x + plat.width / 2, plat.y, '#06b6d4', 8, true);
                 addParticles(plat.x + plat.width / 2, plat.y, '#ec4899', 6, true);
@@ -785,34 +814,32 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
           state.cameraY += (targetCamY - state.cameraY) * 0.16;
         }
 
-        // Soda fill is glued to the visible frame and rises at a constant speed.
-        const maxFill = canvasHeight - 8;
-
+        // Soda surface lives in the world: constant rise, camera/jumps do not move it.
         if (state.liquidDrainTo !== null) {
-          // ~0.5s visible shrink to half the on-screen soda height.
-          const drainPxPerSec = Math.max(220, state.liquidDrainTo * 2);
-          state.liquidFill -= drainPxPerSec * dt;
-          if (state.liquidFill <= state.liquidDrainTo) {
-            state.liquidFill = state.liquidDrainTo;
+          const drainPxPerSec = Math.max(220, (state.liquidDrainTo - state.liquidY) * 2);
+          state.liquidY += drainPxPerSec * dt;
+          if (state.liquidY >= state.liquidDrainTo) {
+            state.liquidY = state.liquidDrainTo;
             state.liquidDrainTo = null;
           }
         } else {
-          state.liquidFill += LIQUID_RISE_PER_SEC * dt;
+          state.liquidY -= LIQUID_RISE_PER_SEC * dt;
         }
-        state.liquidFill = Math.max(MIN_LIQUID_FILL, Math.min(maxFill, state.liquidFill));
 
-        const liquidTopY = state.cameraY + canvasHeight - state.liquidFill;
+        const liquidTopY = state.liquidY;
+        const viewBottomY = state.cameraY + canvasHeight;
+        const liquidDepth = Math.max(40, viewBottomY - liquidTopY);
 
         // Update Toxic Soda Bubbles
         for (const bubble of toxicBubblesRef.current) {
           bubble.relY -= bubble.speed * dt;
-          if (bubble.relY < 0 || bubble.relY > state.liquidFill) {
-            bubble.relY = state.liquidFill * (0.45 + Math.random() * 0.5);
+          if (bubble.relY < 0 || bubble.relY > liquidDepth) {
+            bubble.relY = liquidDepth * (0.45 + Math.random() * 0.5);
             bubble.x = Math.random() * (canvasWidth - 36) + 18;
           }
         }
 
-        // DROWNING IN TOXIC SODA (fully under the on-screen surface)
+        // DROWNING IN TOXIC SODA
         if (player.y > liquidTopY || player.y > state.cameraY + canvasHeight + 40) {
           state.isPlaying = false;
           setIsPlaying(false);
@@ -1155,8 +1182,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
       ctx.restore();
 
-      // Toxic soda overlay: height is from the bottom of the visible frame, never off-screen.
-      const liquidTopY = state.cameraY + canvasHeight - state.liquidFill;
+      // Toxic soda is a world surface. Jumping does not drag it with the camera.
+      const liquidTopY = state.liquidY;
       const viewBottomY = state.cameraY + canvasHeight + 8;
 
       const liquidGrad = ctx.createLinearGradient(0, liquidTopY, 0, viewBottomY);
