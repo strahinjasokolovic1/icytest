@@ -310,7 +310,7 @@ export default function App() {
 
                   <div className="text-[11px] text-zinc-400 font-medium flex items-center justify-center gap-1.5">
                     <Zap className="w-3.5 h-3.5 text-yellow-400 fill-yellow-400" />
-                    <span>Nitro tile vraća tečnost na početnu visinu!</span>
+                    <span>Nitro tile = mega skok i +2000!</span>
                   </div>
                 </div>
               </div>

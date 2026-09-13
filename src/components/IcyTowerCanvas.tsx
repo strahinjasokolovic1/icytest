@@ -9,9 +9,6 @@ const CANVAS_WIDTH = 480;
 const CANVAS_HEIGHT = 640;
 const GROUND_Y = 585;
 const FLOOR_GAP = 144; // ~90% of a normal jump apex (~160px)
-const INITIAL_LIQUID_FILL = 80;
-const MIN_LIQUID_FILL = 48;
-const LIQUID_RISE_PER_SEC = 18;
 const PLAYER_SIZE = 48; // ~15% larger than 42
 const COMBO_TIMEOUT_SEC = 3;
 const WALL_BOUNCE_BOOST = 1.18;
@@ -37,68 +34,6 @@ function floorWorldY(floor: number) {
   return GROUND_Y - floor * FLOOR_GAP;
 }
 
-function clampLiquidFill(fill: number, canvasHeight: number) {
-  return Math.max(MIN_LIQUID_FILL, Math.min(canvasHeight * 0.9, fill));
-}
-
-function drawToxicSoda(
-  ctx: CanvasRenderingContext2D,
-  fill: number,
-  canvasWidth: number,
-  canvasHeight: number,
-  time: number,
-  bubbles: ToxicBubble[]
-) {
-  const top = canvasHeight - fill;
-  const bottom = canvasHeight + 2;
-
-  const liquidGrad = ctx.createLinearGradient(0, top, 0, bottom);
-  liquidGrad.addColorStop(0, 'rgba(16, 185, 129, 0.94)');
-  liquidGrad.addColorStop(0.25, 'rgba(5, 150, 105, 0.96)');
-  liquidGrad.addColorStop(0.65, 'rgba(6, 78, 59, 0.98)');
-  liquidGrad.addColorStop(1, '#022c22');
-  ctx.fillStyle = liquidGrad;
-
-  ctx.beginPath();
-  ctx.moveTo(18, bottom);
-  ctx.lineTo(18, top);
-  for (let x = 18; x <= canvasWidth - 18; x += 6) {
-    const wave =
-      Math.sin(time * 0.005 + x * 0.035) * 6 +
-      Math.sin(time * 0.009 + x * 0.06) * 3;
-    ctx.lineTo(x, top + wave);
-  }
-  ctx.lineTo(canvasWidth - 18, bottom);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.strokeStyle = '#a3e635';
-  ctx.lineWidth = 4;
-  ctx.shadowColor = '#84cc16';
-  ctx.shadowBlur = 12;
-  ctx.stroke();
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-
-  for (const b of bubbles) {
-    const bY = top + b.relY;
-    const bX = b.x + Math.sin(time * 0.004 + b.phase) * 6;
-    if (bX < 18 || bX > canvasWidth - 18 || bY < top || bY > bottom) continue;
-    ctx.save();
-    ctx.fillStyle = `rgba(163, 230, 53, ${b.alpha * 0.65})`;
-    ctx.beginPath();
-    ctx.arc(bX, bY, b.size, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-    ctx.beginPath();
-    ctx.arc(bX - b.size * 0.3, bY - b.size * 0.3, b.size * 0.35, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-}
-
 interface IcyTowerCanvasProps {
   user: User | null;
   globalTopScore: number;
@@ -122,15 +57,6 @@ interface Particle {
   isShard?: boolean;
   rotation?: number;
   vRot?: number;
-}
-
-interface ToxicBubble {
-  x: number;
-  relY: number;
-  size: number;
-  speed: number;
-  phase: number;
-  alpha: number;
 }
 
 interface ComboPopup {
@@ -199,8 +125,6 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     lastLandTime: 0,
     cameraY: 0,
     targetCameraY: 0,
-    liquidFill: INITIAL_LIQUID_FILL,
-    liquidDrainTo: null as number | null,
     timeElapsed: 0,
     rocketFlightTimer: 0,
   });
@@ -231,25 +155,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
   const platformsRef = useRef<Platform[]>([]);
   const particlesRef = useRef<Particle[]>([]);
-  const toxicBubblesRef = useRef<ToxicBubble[]>([]);
   const comboPopupsRef = useRef<ComboPopup[]>([]);
   const keysRef = useRef<Record<string, boolean>>({});
-
-  // Initialize toxic bubbles
-  const initToxicBubbles = () => {
-    const bubbles: ToxicBubble[] = [];
-    for (let i = 0; i < 16; i++) {
-      bubbles.push({
-        x: Math.random() * 480,
-        relY: Math.random() * 50 + 8,
-        size: Math.random() * 6 + 2.5,
-        speed: Math.random() * 35 + 20,
-        phase: Math.random() * Math.PI * 2,
-        alpha: Math.random() * 0.7 + 0.3,
-      });
-    }
-    toxicBubblesRef.current = bubbles;
-  };
 
   // Generate platforms with 28px height for clear icons
   const initPlatforms = useCallback(() => {
@@ -335,7 +242,6 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     }
 
     platformsRef.current = plats;
-    initToxicBubbles();
   }, []);
 
   // Spawn particles
@@ -405,8 +311,6 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       lastLandTime: 0,
       cameraY: 0,
       targetCameraY: 0,
-      liquidFill: INITIAL_LIQUID_FILL,
-      liquidDrainTo: null as number | null,
       timeElapsed: 0,
       rocketFlightTimer: 0,
     };
@@ -782,14 +686,11 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
                 player.vy = -23.5;
                 player.isGrounded = false;
 
-                // Shrink the on-screen soda band to half. It stays in the frame.
-                state.liquidDrainTo = Math.max(MIN_LIQUID_FILL, state.liquidFill * 0.5);
-
                 addParticles(plat.x + plat.width / 2, plat.y, '#06b6d4', 8, true);
                 addParticles(plat.x + plat.width / 2, plat.y, '#ec4899', 6, true);
                 addParticles(plat.x + plat.width / 2, plat.y, '#fbbf24', 6, true);
 
-                triggerComboPopup('NITRO DRAIN! +2000', 2000, player.x, player.y - state.cameraY, '#06b6d4');
+                triggerComboPopup('NITRO! +2000', 2000, player.x, player.y - state.cameraY, '#06b6d4');
               }
               // 2. SPRING PLATFORM
               else if (plat.type === 'spring') {
@@ -873,30 +774,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
           state.cameraY += (targetCamY - state.cameraY) * 0.16;
         }
 
-        // Soda is a screen-space band. Camera/jumps never move it; only time and nitro do.
-        if (state.liquidDrainTo !== null) {
-          const drainPxPerSec = Math.max(140, (state.liquidFill - state.liquidDrainTo) * 2.2);
-          state.liquidFill -= drainPxPerSec * dt;
-          if (state.liquidFill <= state.liquidDrainTo) {
-            state.liquidFill = state.liquidDrainTo;
-            state.liquidDrainTo = null;
-          }
-        } else {
-          state.liquidFill += LIQUID_RISE_PER_SEC * dt;
-        }
-        state.liquidFill = clampLiquidFill(state.liquidFill, canvasHeight);
-
-        const liquidTopWorldY = state.cameraY + canvasHeight - state.liquidFill;
-
-        for (const bubble of toxicBubblesRef.current) {
-          bubble.relY -= bubble.speed * dt;
-          if (bubble.relY < 0 || bubble.relY > state.liquidFill) {
-            bubble.relY = state.liquidFill * (0.45 + Math.random() * 0.5);
-            bubble.x = Math.random() * (canvasWidth - 36) + 18;
-          }
-        }
-
-        if (player.y > liquidTopWorldY || player.y > state.cameraY + canvasHeight + 40) {
+        if (player.y > state.cameraY + canvasHeight + 40) {
           state.isPlaying = false;
           setIsPlaying(false);
           sound.playGameOver();
@@ -1238,16 +1116,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
       ctx.restore(); // player sprite
 
-      ctx.restore(); // camera — soda is drawn in SCREEN space so it cannot leave the frame
-
-      drawToxicSoda(
-        ctx,
-        state.liquidFill,
-        canvasWidth,
-        canvasHeight,
-        time,
-        toxicBubblesRef.current
-      );
+      ctx.restore(); // camera
 
       // COMBO POPUPS (Clean typography, no emojis)
       for (let i = comboPopupsRef.current.length - 1; i >= 0; i--) {
@@ -1294,13 +1163,6 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     };
 
     animationFrameId = requestAnimationFrame(loop);
-
-    if (import.meta.env.DEV) {
-      (window as unknown as { __icyTower?: unknown }).__icyTower = {
-        getState: () => gameStateRef.current,
-        getPlayer: () => playerRef.current,
-      };
-    }
 
     return () => {
       cancelAnimationFrame(animationFrameId);
