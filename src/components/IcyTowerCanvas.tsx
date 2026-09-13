@@ -12,7 +12,9 @@ const FLOOR_GAP = 144; // ~90% of a normal jump apex (~160px)
 const INITIAL_LIQUID_Y = 640;
 const PLAYER_SIZE = 42;
 const COMBO_TIMEOUT_SEC = 3;
-const WALL_BOUNCE_BOOST = 1.12;
+const WALL_BOUNCE_BOOST = 1.14;
+const WALL_BOUNCE_REVERSE_BOOST = 1.22;
+const WALL_BOUNCE_MIN_SPEED = 6.2;
 const WALL_BOUNCE_MAX_SPEED = 11.2;
 const RUN_MAX_SPEED = 9.6;
 const ROCKET_MAX_SPEED = 11.5;
@@ -613,32 +615,40 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         player.y += player.vy;
         const playerFeet = player.y + player.height;
 
-        // WALL COLLISIONS & BOUNCES (Icy Tower wall bounce: keep speed, boost if reversed)
+        // WALL COLLISIONS & BOUNCES
+        // Hitting a wall always keeps + boosts speed (Icy Tower). Reverse input adds extra.
         const leftWall = 18;
         const rightWall = canvasWidth - 18 - player.width;
+        const hitLeftWall = player.x < leftWall && player.vx < 0;
+        const hitRightWall = player.x > rightWall && player.vx > 0;
 
-        if (player.x < leftWall || player.x > rightWall) {
-          const hitLeft = player.x < leftWall;
+        if (hitLeftWall || hitRightWall) {
+          const hitLeft = hitLeftWall;
           const incomingSpeed = Math.abs(player.vx);
           player.x = hitLeft ? leftWall : rightWall;
 
-          if (incomingSpeed > 3) {
+          if (incomingSpeed > 2) {
             sound.playWallBounce();
             addParticles(
               hitLeft ? leftWall : rightWall + player.width,
               player.y + player.height / 2,
               '#4ade80',
-              6
+              8
             );
           }
 
           const reversedInput = hitLeft ? pushingRight : pushingLeft;
-          let newSpeed = incomingSpeed;
-          if (reversedInput) {
-            newSpeed = Math.min(WALL_BOUNCE_MAX_SPEED, incomingSpeed * WALL_BOUNCE_BOOST);
-          }
+          const boost = reversedInput ? WALL_BOUNCE_REVERSE_BOOST : WALL_BOUNCE_BOOST;
+          const newSpeed = Math.min(
+            WALL_BOUNCE_MAX_SPEED,
+            Math.max(incomingSpeed, WALL_BOUNCE_MIN_SPEED) * boost
+          );
           player.vx = (hitLeft ? 1 : -1) * newSpeed;
           player.facingRight = hitLeft;
+        } else if (player.x < leftWall) {
+          player.x = leftWall;
+        } else if (player.x > rightWall) {
+          player.x = rightWall;
         }
 
         // Combo timeout (~3s without reaching a new floor)
@@ -682,7 +692,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
                 player.vy = -23.5;
                 player.isGrounded = false;
 
-                state.screenBottomY = INITIAL_LIQUID_Y;
+                // Dump soda just below the current view; it keeps rising back into frame.
+                state.screenBottomY = state.cameraY + canvasHeight + 90;
                 state.liquidUnclamped = true;
 
                 addParticles(plat.x + plat.width / 2, plat.y, '#06b6d4', 8, true);
@@ -781,7 +792,13 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
         const maxBuffer = Math.max(300, canvasHeight - Math.min(state.timeElapsed * 1.2, 160) - state.maxFloorReached * 0.6);
         const deadlineMax = state.cameraY + maxBuffer;
+        const justBelowView = state.cameraY + canvasHeight + 70;
         if (state.liquidUnclamped) {
+          // Camera can race away during nitro flight — keep liquid just under the screen
+          // so it can climb back in, instead of being stranded at the tower floor.
+          if (state.screenBottomY > justBelowView) {
+            state.screenBottomY = justBelowView;
+          }
           if (state.screenBottomY <= deadlineMax) {
             state.liquidUnclamped = false;
           }
