@@ -11,17 +11,37 @@ import { fetchLeaderboard, fetchUserByCode } from './lib/gameClient';
 import { hasSupabaseConfig } from './lib/supabaseClient';
 import { Zap, Play, Trophy, Layers, Sparkles } from 'lucide-react';
 
+const DEV_GUEST: User = {
+  id: 'dev-guest',
+  userCode: 'DEV-PLAY',
+  username: 'Dev',
+  avatar: 'guarana-original',
+  highScore: 0,
+  maxFloor: 0,
+  maxCombo: 0,
+  createdAt: new Date().toISOString(),
+};
+
+function isLocalDevPlay() {
+  return (
+    import.meta.env.DEV &&
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('play') === '1'
+  );
+}
+
 export default function App() {
-  const [user, setUser] = useState<User | null>(null);
+  const devPlay = isLocalDevPlay();
+  const [user, setUser] = useState<User | null>(devPlay ? DEV_GUEST : null);
   const [userRank, setUserRank] = useState<number | null>(null);
-  const [loadingUser, setLoadingUser] = useState(true);
+  const [loadingUser, setLoadingUser] = useState(!devPlay);
 
   // Global top score stats for in-game target marker
   const [globalTopScore, setGlobalTopScore] = useState(0);
   const [globalTopUser, setGlobalTopUser] = useState('');
 
   // Game session & screen flow state
-  const [isGameActive, setIsGameActive] = useState(false);
+  const [isGameActive, setIsGameActive] = useState(devPlay);
   const [gameSessionKey, setGameSessionKey] = useState(0);
 
   // Game over state
@@ -64,6 +84,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (isLocalDevPlay()) {
+      setLoadingUser(false);
+      return;
+    }
+
     if (!hasSupabaseConfig()) {
       setLoadingUser(false);
       return;
