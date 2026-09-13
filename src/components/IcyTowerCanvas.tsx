@@ -23,8 +23,8 @@ const ROCKET_MAX_SPEED = 11.5;
 const GRAVITY = 0.48;
 const NORMAL_JUMP_VY = -12.4;
 const SUPER_JUMP_SPEED_THRESHOLD = 5.2;
-const TILT_DEADZONE = 0.07;
-const TILT_FULL_GAMMA = 18;
+const TILT_DEADZONE = 0.09;
+const TILT_FULL_GAMMA = 22;
 
 export function getIsDesktopPlayfield() {
   if (typeof window === 'undefined') return false;
@@ -548,8 +548,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         const tiltMag = Math.abs(tiltVal);
 
         if (tiltMag > TILT_DEADZONE) {
-          const smoothTilt = Math.sign(tiltVal) * Math.pow(tiltMag, 1.05);
-          player.vx += smoothTilt * accel * 1.22;
+          const smoothTilt = Math.sign(tiltVal) * Math.pow(tiltMag, 1.12);
+          player.vx += smoothTilt * accel * 1.0;
           player.facingRight = tiltVal > 0;
         } else if (left) {
           player.vx -= accel;
