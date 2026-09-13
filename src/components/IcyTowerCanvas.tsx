@@ -11,6 +11,7 @@ const GROUND_Y = 585;
 const FLOOR_GAP = 144; // ~90% of a normal jump apex (~160px)
 const MIN_LIQUID_FILL = 28;
 const INITIAL_LIQUID_FILL = 36;
+const LIQUID_RISE_PER_SEC = 26;
 const PLAYER_SIZE = 42;
 const COMBO_TIMEOUT_SEC = 3;
 const WALL_BOUNCE_BOOST = 1.14;
@@ -784,10 +785,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
           state.cameraY += (targetCamY - state.cameraY) * 0.16;
         }
 
-        // Toxic soda is glued to the visible frame, measured from the bottom of the screen.
-        const floorSpeedBoost = state.maxFloorReached * 0.085;
-        const timeSpeedBoost = Math.min(state.timeElapsed * 0.28, 35);
-        const riseSpeedPerSec = 26 + floorSpeedBoost + timeSpeedBoost;
+        // Soda fill is glued to the visible frame and rises at a constant speed.
         const maxFill = canvasHeight - 8;
 
         if (state.liquidDrainTo !== null) {
@@ -799,7 +797,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
             state.liquidDrainTo = null;
           }
         } else {
-          state.liquidFill += riseSpeedPerSec * dt;
+          state.liquidFill += LIQUID_RISE_PER_SEC * dt;
         }
         state.liquidFill = Math.max(MIN_LIQUID_FILL, Math.min(maxFill, state.liquidFill));
 
