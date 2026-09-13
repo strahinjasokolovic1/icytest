@@ -9,7 +9,8 @@ const CANVAS_WIDTH = 480;
 const CANVAS_HEIGHT = 640;
 const GROUND_Y = 585;
 const FLOOR_GAP = 144; // ~90% of a normal jump apex (~160px)
-const INITIAL_LIQUID_Y = GROUND_Y + 24;
+const INITIAL_LIQUID_FILL = 40;
+const MIN_LIQUID_FILL = 32;
 const LIQUID_RISE_PER_SEC = 26;
 const PLAYER_SIZE = 48; // ~15% larger than 42
 const COMBO_TIMEOUT_SEC = 3;
@@ -136,7 +137,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     lastLandTime: 0,
     cameraY: 0,
     targetCameraY: 0,
-    liquidY: INITIAL_LIQUID_Y,
+    liquidFill: INITIAL_LIQUID_FILL,
     liquidDrainTo: null as number | null,
     timeElapsed: 0,
     rocketFlightTimer: 0,
@@ -342,7 +343,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       lastLandTime: 0,
       cameraY: 0,
       targetCameraY: 0,
-      liquidY: INITIAL_LIQUID_Y,
+      liquidFill: INITIAL_LIQUID_FILL,
       liquidDrainTo: null as number | null,
       timeElapsed: 0,
       rocketFlightTimer: 0,
@@ -719,12 +720,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
                 player.vy = -23.5;
                 player.isGrounded = false;
 
-                // Drop the soda surface so the currently visible height halves.
-                const viewBottom = state.cameraY + canvasHeight;
-                const visible = Math.max(0, viewBottom - state.liquidY);
-                if (visible > 0) {
-                  state.liquidDrainTo = viewBottom - visible * 0.5;
-                }
+                // Shrink the on-screen soda band to half. It stays in the frame.
+                state.liquidDrainTo = Math.max(MIN_LIQUID_FILL, state.liquidFill * 0.5);
 
                 addParticles(plat.x + plat.width / 2, plat.y, '#06b6d4', 8, true);
                 addParticles(plat.x + plat.width / 2, plat.y, '#ec4899', 6, true);
@@ -814,21 +811,22 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
           state.cameraY += (targetCamY - state.cameraY) * 0.16;
         }
 
-        // Soda surface lives in the world: constant rise, camera/jumps do not move it.
+        // On-screen soda band (px from the bottom of the view). Time raises it; jumps do not.
+        const maxFill = canvasHeight - 8;
         if (state.liquidDrainTo !== null) {
-          const drainPxPerSec = Math.max(220, (state.liquidDrainTo - state.liquidY) * 2);
-          state.liquidY += drainPxPerSec * dt;
-          if (state.liquidY >= state.liquidDrainTo) {
-            state.liquidY = state.liquidDrainTo;
+          const drainPxPerSec = Math.max(160, (state.liquidFill - state.liquidDrainTo) * 2.4);
+          state.liquidFill -= drainPxPerSec * dt;
+          if (state.liquidFill <= state.liquidDrainTo) {
+            state.liquidFill = state.liquidDrainTo;
             state.liquidDrainTo = null;
           }
         } else {
-          state.liquidY -= LIQUID_RISE_PER_SEC * dt;
+          state.liquidFill += LIQUID_RISE_PER_SEC * dt;
         }
+        state.liquidFill = Math.max(MIN_LIQUID_FILL, Math.min(maxFill, state.liquidFill));
 
-        const liquidTopY = state.liquidY;
-        const viewBottomY = state.cameraY + canvasHeight;
-        const liquidDepth = Math.max(40, viewBottomY - liquidTopY);
+        const liquidTopY = state.cameraY + canvasHeight - state.liquidFill;
+        const liquidDepth = state.liquidFill;
 
         // Update Toxic Soda Bubbles
         for (const bubble of toxicBubblesRef.current) {
@@ -1182,8 +1180,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
       ctx.restore();
 
-      // Toxic soda is a world surface. Jumping does not drag it with the camera.
-      const liquidTopY = state.liquidY;
+      // Soda overlay glued to the bottom of the visible frame — always on screen.
+      const liquidTopY = state.cameraY + canvasHeight - state.liquidFill;
       const viewBottomY = state.cameraY + canvasHeight + 8;
 
       const liquidGrad = ctx.createLinearGradient(0, liquidTopY, 0, viewBottomY);
