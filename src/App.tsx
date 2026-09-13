@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { AuthModal } from './components/AuthModal';
-import { IcyTowerCanvas, getIsDesktopPlayfield } from './components/IcyTowerCanvas';
+import { IcyTowerCanvas } from './components/IcyTowerCanvas';
 import { Leaderboard } from './components/Leaderboard';
 import { UserProfileCard } from './components/UserProfileCard';
 import { ControlsGuide } from './components/ControlsGuide';
@@ -23,7 +23,6 @@ export default function App() {
   // Game session & screen flow state
   const [isGameActive, setIsGameActive] = useState(false);
   const [gameSessionKey, setGameSessionKey] = useState(0);
-  const [isDesktop, setIsDesktop] = useState(() => getIsDesktopPlayfield());
 
   // Game over state
   const [gameOverStats, setGameOverStats] = useState<{
@@ -80,12 +79,6 @@ export default function App() {
     }
     fetchGlobalTop();
   }, [fetchUserData, fetchGlobalTop]);
-
-  useEffect(() => {
-    const updateDesktop = () => setIsDesktop(getIsDesktopPlayfield());
-    window.addEventListener('resize', updateDesktop);
-    return () => window.removeEventListener('resize', updateDesktop);
-  }, []);
 
   const handleAuthSuccess = (newUser: User) => {
     setUser(newUser);
@@ -165,9 +158,7 @@ export default function App() {
   return (
     <div
       className={`min-h-screen bg-[#070709] text-white font-sans antialiased selection:bg-lime-500 selection:text-black ${
-        isGameActive
-          ? `flex flex-col overflow-hidden ${isDesktop ? 'h-screen p-0' : 'p-2 sm:p-4'}`
-          : 'pb-10'
+        isGameActive ? 'flex flex-col overflow-hidden h-dvh p-0' : 'pb-10'
       }`}
     >
       {/* Header (Hidden while in dedicated game mode) */}
@@ -202,7 +193,7 @@ export default function App() {
       <main
         className={`w-full ${
           isGameActive
-            ? `flex-1 min-h-0 flex flex-col ${isDesktop ? 'max-w-none' : 'max-w-lg mx-auto'}`
+            ? 'flex-1 min-h-0 flex flex-col max-w-none'
             : 'max-w-7xl mx-auto px-4 pt-6 space-y-5'
         }`}
       >

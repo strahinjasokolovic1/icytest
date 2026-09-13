@@ -131,9 +131,12 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     cameraY: 0,
     targetCameraY: 0,
     screenBottomY: INITIAL_LIQUID_Y,
+    liquidUnclamped: false,
     timeElapsed: 0,
     rocketFlightTimer: 0,
   });
+  const canvasSizeRef = useRef({ width: CANVAS_WIDTH, height: CANVAS_HEIGHT });
+  const stageRef = useRef<HTMLDivElement | null>(null);
 
   // Player physics ref (42x42px avatar head)
   const playerRef = useRef({
@@ -334,6 +337,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       cameraY: 0,
       targetCameraY: 0,
       screenBottomY: INITIAL_LIQUID_Y,
+      liquidUnclamped: false,
       timeElapsed: 0,
       rocketFlightTimer: 0,
     };
@@ -386,6 +390,37 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     window.addEventListener('resize', updateDesktop);
     return () => window.removeEventListener('resize', updateDesktop);
   }, []);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    const canvas = canvasRef.current;
+    if (!stage || !canvas) return;
+
+    const applySize = () => {
+      const rect = stage.getBoundingClientRect();
+      const viewW = Math.max(1, rect.width);
+      const viewH = Math.max(1, rect.height);
+      const displayAspect = viewW / viewH;
+      const baseAspect = CANVAS_WIDTH / CANVAS_HEIGHT;
+      let nextHeight = CANVAS_HEIGHT;
+      // Phones are taller than 3:4 — grow the world view so the canvas fills the screen.
+      if (!isDesktopRef.current && displayAspect < baseAspect) {
+        nextHeight = Math.round(CANVAS_WIDTH / displayAspect);
+      }
+      canvas.width = CANVAS_WIDTH;
+      canvas.height = nextHeight;
+      canvasSizeRef.current = { width: CANVAS_WIDTH, height: nextHeight };
+    };
+
+    applySize();
+    const observer = new ResizeObserver(applySize);
+    observer.observe(stage);
+    window.addEventListener('orientationchange', applySize);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('orientationchange', applySize);
+    };
+  }, [isDesktop]);
 
   useEffect(() => {
     const handleOrientation = (e: DeviceOrientationEvent) => {
@@ -465,8 +500,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
       const state = gameStateRef.current;
       const player = playerRef.current;
-      const canvasWidth = CANVAS_WIDTH;
-      const canvasHeight = CANVAS_HEIGHT;
+      const canvasWidth = canvasSizeRef.current.width;
+      const canvasHeight = canvasSizeRef.current.height;
       const useAutoJump = !isDesktopRef.current;
 
       if (state.isPlaying && !state.isPaused) {
@@ -648,6 +683,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
                 player.isGrounded = false;
 
                 state.screenBottomY = INITIAL_LIQUID_Y;
+                state.liquidUnclamped = true;
 
                 addParticles(plat.x + plat.width / 2, plat.y, '#06b6d4', 8, true);
                 addParticles(plat.x + plat.width / 2, plat.y, '#ec4899', 6, true);
@@ -745,8 +781,11 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
         const maxBuffer = Math.max(300, canvasHeight - Math.min(state.timeElapsed * 1.2, 160) - state.maxFloorReached * 0.6);
         const deadlineMax = state.cameraY + maxBuffer;
-        const liquidBelowView = state.screenBottomY >= state.cameraY + canvasHeight;
-        if (!liquidBelowView && state.screenBottomY > deadlineMax) {
+        if (state.liquidUnclamped) {
+          if (state.screenBottomY <= deadlineMax) {
+            state.liquidUnclamped = false;
+          }
+        } else if (state.screenBottomY > deadlineMax) {
           state.screenBottomY = deadlineMax;
         }
 
@@ -1213,17 +1252,9 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   }, [onGameOver, user, globalTopScore, globalTopUser, tiltEnabled]);
 
   return (
-    <div
-      className={`flex flex-col items-center w-full min-w-0 overflow-hidden ${
-        isDesktop ? 'h-full flex-1 min-h-0 max-w-none' : 'max-w-lg mx-auto overflow-x-hidden'
-      }`}
-    >
+    <div className="flex flex-col w-full h-full min-h-0 min-w-0 overflow-hidden bg-[#070709]">
       {/* Game Header Stats Bar */}
-      <div
-        className={`w-full bg-zinc-950 border-lime-500/40 px-2 py-2 sm:p-4 flex items-center justify-between gap-2 min-w-0 shadow-2xl text-white shrink-0 ${
-          isDesktop ? 'border-b-2 rounded-none' : 'border-2 border-b-0 rounded-t-3xl'
-        }`}
-      >
+      <div className="w-full bg-zinc-950 border-b-2 border-lime-500/40 px-2 py-1.5 sm:px-4 sm:py-2 flex items-center justify-between gap-2 min-w-0 shadow-2xl text-white shrink-0 pt-[max(0.375rem,env(safe-area-inset-top))]">
         <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
           <div className="bg-black/90 border border-lime-500/40 px-2 py-1 sm:px-3 sm:py-1.5 rounded-2xl shadow-inner">
             <span className="text-[9px] sm:text-[10px] text-lime-400 block font-black uppercase tracking-wider">REZULTAT</span>
@@ -1274,15 +1305,18 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
       {/* Main Canvas Container */}
       <div
-        className={`relative w-full bg-black border-lime-500/40 shadow-[0_0_30px_rgba(0,0,0,0.9)] overflow-hidden ${
-          isDesktop ? 'flex-1 min-h-0 border-x-0' : 'aspect-[3/4] border-2'
-        }`}
+        ref={stageRef}
+        className="relative flex-1 min-h-0 w-full bg-[#050506] overflow-hidden flex items-center justify-center"
       >
         <canvas
           ref={canvasRef}
           width={CANVAS_WIDTH}
           height={CANVAS_HEIGHT}
-          className={`w-full h-full block ${isDesktop ? 'object-fill' : 'object-contain'}`}
+          className={
+            isDesktop
+              ? 'h-full w-auto max-w-full object-contain block'
+              : 'w-full h-full object-fill block'
+          }
         />
 
         {/* Minimalist Overlay when game has not started (Clean, zero text clutter) */}
@@ -1321,11 +1355,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       </div>
 
       {/* Sleek Control Bar below canvas */}
-      <div
-        className={`w-full bg-zinc-950 border-lime-500/40 p-3 flex items-center justify-between gap-2 text-xs text-zinc-400 shadow-2xl shrink-0 ${
-          isDesktop ? 'border-t-2 rounded-none' : 'border-2 border-t-0 rounded-b-3xl'
-        }`}
-      >
+      <div className="w-full bg-zinc-950 border-t-2 border-lime-500/40 px-3 py-2 sm:p-3 flex items-center justify-between gap-2 text-xs text-zinc-400 shadow-2xl shrink-0 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <div className="flex items-center space-x-2">
           {isDesktop ? (
             <Keyboard className="w-4 h-4 text-lime-400 shrink-0" />
