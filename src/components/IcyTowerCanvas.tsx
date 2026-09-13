@@ -9,7 +9,8 @@ const CANVAS_WIDTH = 480;
 const CANVAS_HEIGHT = 640;
 const GROUND_Y = 585;
 const FLOOR_GAP = 144; // ~90% of a normal jump apex (~160px)
-const INITIAL_LIQUID_Y = 640;
+const MIN_LIQUID_FILL = 64;
+const INITIAL_LIQUID_FILL = 96;
 const PLAYER_SIZE = 42;
 const COMBO_TIMEOUT_SEC = 3;
 const WALL_BOUNCE_BOOST = 1.14;
@@ -132,8 +133,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     lastLandTime: 0,
     cameraY: 0,
     targetCameraY: 0,
-    screenBottomY: INITIAL_LIQUID_Y,
-    liquidUnclamped: false,
+    liquidFill: INITIAL_LIQUID_FILL,
+    liquidDrainTo: null as number | null,
     timeElapsed: 0,
     rocketFlightTimer: 0,
   });
@@ -338,8 +339,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       lastLandTime: 0,
       cameraY: 0,
       targetCameraY: 0,
-      screenBottomY: INITIAL_LIQUID_Y,
-      liquidUnclamped: false,
+      liquidFill: INITIAL_LIQUID_FILL,
+      liquidDrainTo: null as number | null,
       timeElapsed: 0,
       rocketFlightTimer: 0,
     };
@@ -692,11 +693,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
                 player.vy = -23.5;
                 player.isGrounded = false;
 
-                // Drop the soda to 50% of whatever height it currently has on screen.
-                const viewBottom = state.cameraY + canvasHeight;
-                const currentHeight = Math.max(0, viewBottom - state.screenBottomY);
-                state.screenBottomY = viewBottom - currentHeight * 0.5;
-                state.liquidUnclamped = true;
+                // Cut the on-screen soda height in half (always stays in frame).
+                state.liquidDrainTo = Math.max(MIN_LIQUID_FILL, state.liquidFill * 0.5);
 
                 addParticles(plat.x + plat.width / 2, plat.y, '#06b6d4', 8, true);
                 addParticles(plat.x + plat.width / 2, plat.y, '#ec4899', 6, true);
@@ -786,33 +784,38 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
           state.cameraY += (targetCamY - state.cameraY) * 0.16;
         }
 
-        // TOXIC SODA HAZARD SEA RISING SPEED
+        // Toxic soda is glued to the visible frame, measured from the bottom of the screen.
         const floorSpeedBoost = state.maxFloorReached * 0.085;
         const timeSpeedBoost = Math.min(state.timeElapsed * 0.28, 35);
         const riseSpeedPerSec = 26 + floorSpeedBoost + timeSpeedBoost;
-        state.screenBottomY -= riseSpeedPerSec * dt;
+        const maxFill = canvasHeight - 8;
 
-        const maxBuffer = Math.max(300, canvasHeight - Math.min(state.timeElapsed * 1.2, 160) - state.maxFloorReached * 0.6);
-        const deadlineMax = state.cameraY + maxBuffer;
-        if (state.liquidUnclamped) {
-          if (state.screenBottomY <= deadlineMax) {
-            state.liquidUnclamped = false;
+        if (state.liquidDrainTo !== null) {
+          // ~0.5s visible shrink to half the on-screen soda height.
+          const drainPxPerSec = Math.max(220, state.liquidDrainTo * 2);
+          state.liquidFill -= drainPxPerSec * dt;
+          if (state.liquidFill <= state.liquidDrainTo) {
+            state.liquidFill = state.liquidDrainTo;
+            state.liquidDrainTo = null;
           }
-        } else if (state.screenBottomY > deadlineMax) {
-          state.screenBottomY = deadlineMax;
+        } else {
+          state.liquidFill += riseSpeedPerSec * dt;
         }
+        state.liquidFill = Math.max(MIN_LIQUID_FILL, Math.min(maxFill, state.liquidFill));
+
+        const liquidTopY = state.cameraY + canvasHeight - state.liquidFill;
 
         // Update Toxic Soda Bubbles
         for (const bubble of toxicBubblesRef.current) {
           bubble.relY -= bubble.speed * dt;
-          if (bubble.relY < 0) {
-            bubble.relY = Math.random() * 320 + 20;
+          if (bubble.relY < 0 || bubble.relY > state.liquidFill) {
+            bubble.relY = state.liquidFill * (0.45 + Math.random() * 0.5);
             bubble.x = Math.random() * (canvasWidth - 36) + 18;
           }
         }
 
         // DROWNING IN TOXIC SODA
-        if (player.y > state.screenBottomY || player.y > state.cameraY + canvasHeight + 40) {
+        if (player.y + player.height * 0.35 > liquidTopY || player.y > state.cameraY + canvasHeight + 40) {
           state.isPlaying = false;
           setIsPlaying(false);
           sound.playGameOver();
@@ -1154,10 +1157,11 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
       ctx.restore();
 
-      // TOXIC SODA LIQUID RISING FROM BOTTOM (PURE LIQUID ONLY)
-      const liquidTopY = state.screenBottomY;
+      // Toxic soda overlay: height is from the bottom of the visible frame, never off-screen.
+      const liquidTopY = state.cameraY + canvasHeight - state.liquidFill;
+      const viewBottomY = state.cameraY + canvasHeight + 8;
 
-      const liquidGrad = ctx.createLinearGradient(0, liquidTopY, 0, liquidTopY + 320);
+      const liquidGrad = ctx.createLinearGradient(0, liquidTopY, 0, viewBottomY);
       liquidGrad.addColorStop(0, 'rgba(16, 185, 129, 0.94)');
       liquidGrad.addColorStop(0.25, 'rgba(5, 150, 105, 0.96)');
       liquidGrad.addColorStop(0.65, 'rgba(6, 78, 59, 0.98)');
@@ -1165,7 +1169,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       ctx.fillStyle = liquidGrad;
 
       ctx.beginPath();
-      ctx.moveTo(18, liquidTopY + 600);
+      ctx.moveTo(18, viewBottomY);
       ctx.lineTo(18, liquidTopY);
 
       for (let x = 18; x <= canvasWidth - 18; x += 6) {
@@ -1175,7 +1179,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         ctx.lineTo(x, liquidTopY + wave);
       }
 
-      ctx.lineTo(canvasWidth - 18, liquidTopY + 600);
+      ctx.lineTo(canvasWidth - 18, viewBottomY);
       ctx.closePath();
       ctx.fill();
 
@@ -1196,7 +1200,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         const bY = liquidTopY + b.relY;
         const bX = b.x + Math.sin(time * 0.004 + b.phase) * 6;
 
-        if (bX >= 18 && bX <= canvasWidth - 18 && bY >= liquidTopY) {
+        if (bX >= 18 && bX <= canvasWidth - 18 && bY >= liquidTopY && bY <= viewBottomY) {
           ctx.save();
           ctx.fillStyle = `rgba(163, 230, 53, ${b.alpha * 0.65})`;
           ctx.beginPath();
