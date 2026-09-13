@@ -9,8 +9,8 @@ const CANVAS_WIDTH = 480;
 const CANVAS_HEIGHT = 640;
 const GROUND_Y = 585;
 const FLOOR_GAP = 144; // ~90% of a normal jump apex (~160px)
-const MIN_LIQUID_FILL = 64;
-const INITIAL_LIQUID_FILL = 96;
+const MIN_LIQUID_FILL = 28;
+const INITIAL_LIQUID_FILL = 36;
 const PLAYER_SIZE = 42;
 const COMBO_TIMEOUT_SEC = 3;
 const WALL_BOUNCE_BOOST = 1.14;
@@ -814,8 +814,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
           }
         }
 
-        // DROWNING IN TOXIC SODA
-        if (player.y + player.height * 0.35 > liquidTopY || player.y > state.cameraY + canvasHeight + 40) {
+        // DROWNING IN TOXIC SODA (fully under the on-screen surface)
+        if (player.y > liquidTopY || player.y > state.cameraY + canvasHeight + 40) {
           state.isPlaying = false;
           setIsPlaying(false);
           sound.playGameOver();
