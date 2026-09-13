@@ -3,7 +3,7 @@ import { sound } from '../lib/audio';
 import { User } from '../types';
 import { GuaranaAvatar } from './GuaranaAvatar';
 import { getAvatarImage } from '../lib/avatarImages';
-import { Volume2, VolumeX, Pause, Play, Smartphone, Keyboard, Zap, Home } from 'lucide-react';
+import { Volume2, VolumeX, Pause, Play, Smartphone, Keyboard, Zap, Home, ChevronLeft, ChevronRight, Compass } from 'lucide-react';
 
 const CANVAS_WIDTH = 480;
 const CANVAS_HEIGHT = 640;
@@ -108,7 +108,9 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   const touchLeftRef = useRef(false);
   const touchRightRef = useRef(false);
   const tiltAngleRef = useRef(0);
-  const [tiltEnabled] = useState(true);
+  const [tiltEnabled, setTiltEnabled] = useState(false);
+  const tiltEnabledRef = useRef(false);
+  const [heldDir, setHeldDir] = useState<'left' | 'right' | null>(null);
   const [isDesktop, setIsDesktop] = useState(() => getIsDesktopPlayfield());
   const isDesktopRef = useRef(getIsDesktopPlayfield());
 
@@ -346,6 +348,45 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     setIsMuted(nextMuted);
   };
 
+  const toggleTilt = async () => {
+    if (tiltEnabled) {
+      tiltEnabledRef.current = false;
+      tiltAngleRef.current = 0;
+      setTiltEnabled(false);
+      return;
+    }
+
+    const orientation = window.DeviceOrientationEvent as typeof DeviceOrientationEvent & {
+      requestPermission?: () => Promise<string>;
+    };
+    if (typeof orientation.requestPermission === 'function') {
+      try {
+        const permission = await orientation.requestPermission();
+        if (permission !== 'granted') return;
+      } catch {
+        return;
+      }
+    }
+
+    tiltEnabledRef.current = true;
+    setTiltEnabled(true);
+  };
+
+  const holdDir = (side: 'left' | 'right', down: boolean) => {
+    if (side === 'left') {
+      touchLeftRef.current = down;
+      if (down) touchRightRef.current = false;
+    } else {
+      touchRightRef.current = down;
+      if (down) touchLeftRef.current = false;
+    }
+    setHeldDir((current) => {
+      if (down) return side;
+      if (current === side) return null;
+      return current;
+    });
+  };
+
   // Auto start when autoStart prop is true
   useEffect(() => {
     if (autoStart) {
@@ -396,6 +437,12 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   }, [isDesktop]);
 
   useEffect(() => {
+    if (!tiltEnabled) {
+      tiltAngleRef.current = 0;
+      return;
+    }
+    if (!window.DeviceOrientationEvent) return;
+
     const handleOrientation = (e: DeviceOrientationEvent) => {
       if (e.gamma !== null && e.gamma !== undefined) {
         const normalized = Math.max(-1, Math.min(1, e.gamma / TILT_FULL_GAMMA));
@@ -403,14 +450,11 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       }
     };
 
-    if (window.DeviceOrientationEvent) {
-      window.addEventListener('deviceorientation', handleOrientation);
-    }
-
+    window.addEventListener('deviceorientation', handleOrientation);
     return () => {
       window.removeEventListener('deviceorientation', handleOrientation);
     };
-  }, []);
+  }, [tiltEnabled]);
 
   // Keyboard controls
   useEffect(() => {
@@ -502,7 +546,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         const right = keysRef.current['ArrowRight'] || keysRef.current['KeyD'] || touchRightRef.current;
         const jumpHeld =
           keysRef.current['Space'] || keysRef.current['ArrowUp'] || keysRef.current['KeyW'];
-        const tiltVal = tiltEnabled ? tiltAngleRef.current : 0;
+        const tiltVal = tiltEnabledRef.current ? tiltAngleRef.current : 0;
         const pushingLeft = left || tiltVal < -TILT_DEADZONE;
         const pushingRight = right || tiltVal > TILT_DEADZONE;
 
@@ -1167,7 +1211,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     return () => {
       cancelAnimationFrame(animationFrameId);
     };
-  }, [onGameOver, user, globalTopScore, globalTopUser, tiltEnabled]);
+  }, [onGameOver, user, globalTopScore, globalTopUser]);
 
   return (
     <div className="flex flex-col w-full h-full min-h-0 min-w-0 overflow-hidden bg-[#070709]">
@@ -1205,6 +1249,20 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
           >
             {isMuted ? <VolumeX className="w-5 h-5 text-red-400" /> : <Volume2 className="w-5 h-5 text-lime-400" />}
           </button>
+
+          {!isDesktop && (
+            <button
+              onClick={toggleTilt}
+              className={`p-2 sm:p-2.5 rounded-xl transition-colors border active:scale-95 ${
+                tiltEnabled
+                  ? 'bg-lime-500/20 border-lime-400 text-lime-300'
+                  : 'bg-zinc-900 border-zinc-700 text-zinc-400'
+              }`}
+              title={tiltEnabled ? 'Isključi tilt' : 'Uključi tilt'}
+            >
+              <Compass className="w-5 h-5" />
+            </button>
+          )}
 
           {isPlaying && (
             <button
@@ -1270,6 +1328,51 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
             </button>
           </div>
         )}
+
+        {!isDesktop && isPlaying && (
+          <div className="absolute inset-x-0 bottom-0 z-20 pointer-events-none flex items-end justify-between px-3 pb-[max(0.85rem,env(safe-area-inset-bottom))]">
+            <button
+              type="button"
+              aria-label="Levo"
+              className={`pointer-events-auto flex h-[4.75rem] w-[4.75rem] items-center justify-center rounded-full border-2 select-none touch-none ${
+                heldDir === 'left'
+                  ? 'bg-lime-400 text-black border-lime-200 scale-95'
+                  : 'bg-black/55 text-lime-300 border-lime-400/50'
+              }`}
+              onContextMenu={(e) => e.preventDefault()}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.currentTarget.setPointerCapture(e.pointerId);
+                holdDir('left', true);
+              }}
+              onPointerUp={() => holdDir('left', false)}
+              onPointerCancel={() => holdDir('left', false)}
+              onLostPointerCapture={() => holdDir('left', false)}
+            >
+              <ChevronLeft className="h-10 w-10" strokeWidth={3} />
+            </button>
+            <button
+              type="button"
+              aria-label="Desno"
+              className={`pointer-events-auto flex h-[4.75rem] w-[4.75rem] items-center justify-center rounded-full border-2 select-none touch-none ${
+                heldDir === 'right'
+                  ? 'bg-lime-400 text-black border-lime-200 scale-95'
+                  : 'bg-black/55 text-lime-300 border-lime-400/50'
+              }`}
+              onContextMenu={(e) => e.preventDefault()}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.currentTarget.setPointerCapture(e.pointerId);
+                holdDir('right', true);
+              }}
+              onPointerUp={() => holdDir('right', false)}
+              onPointerCancel={() => holdDir('right', false)}
+              onLostPointerCapture={() => holdDir('right', false)}
+            >
+              <ChevronRight className="h-10 w-10" strokeWidth={3} />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Sleek Control Bar below canvas */}
@@ -1281,7 +1384,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
             <Smartphone className="w-4 h-4 text-lime-400 shrink-0" />
           )}
           <span className="font-mono text-zinc-300">
-            {isDesktop ? '← → / A D / Space' : '← → / A D / Tilt'}
+            {isDesktop ? '← → / A D / Space' : tiltEnabled ? 'Strelice + Tilt' : 'Strelice levo / desno'}
           </span>
         </div>
         <div className="flex items-center space-x-1.5 bg-lime-500/15 text-lime-400 px-2.5 py-1 rounded-xl border border-lime-500/30 font-black text-[10px] uppercase">
