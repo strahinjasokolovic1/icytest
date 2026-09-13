@@ -692,8 +692,10 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
                 player.vy = -23.5;
                 player.isGrounded = false;
 
-                // Dump soda just below the current view; it keeps rising back into frame.
-                state.screenBottomY = state.cameraY + canvasHeight + 90;
+                // Drop the soda to 50% of whatever height it currently has on screen.
+                const viewBottom = state.cameraY + canvasHeight;
+                const currentHeight = Math.max(0, viewBottom - state.screenBottomY);
+                state.screenBottomY = viewBottom - currentHeight * 0.5;
                 state.liquidUnclamped = true;
 
                 addParticles(plat.x + plat.width / 2, plat.y, '#06b6d4', 8, true);
@@ -792,13 +794,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
         const maxBuffer = Math.max(300, canvasHeight - Math.min(state.timeElapsed * 1.2, 160) - state.maxFloorReached * 0.6);
         const deadlineMax = state.cameraY + maxBuffer;
-        const justBelowView = state.cameraY + canvasHeight + 70;
         if (state.liquidUnclamped) {
-          // Camera can race away during nitro flight — keep liquid just under the screen
-          // so it can climb back in, instead of being stranded at the tower floor.
-          if (state.screenBottomY > justBelowView) {
-            state.screenBottomY = justBelowView;
-          }
           if (state.screenBottomY <= deadlineMax) {
             state.liquidUnclamped = false;
           }
