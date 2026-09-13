@@ -164,28 +164,90 @@ Deno.serve(async (req: Request) => {
       if (!userCode || typeof score !== "number" || score < 0) {
         return json(400, { error: "Nevažeći podaci o rezultatu" });
       }
-      const supabase = adminClient();
-      const { data, error } = await supabase.rpc("submit_game_score", {
-        p_access_code: String(userCode),
-        p_score: Math.round(score),
-        p_floor: Math.round(typeof maxFloor === "number" ? maxFloor : 0),
-        p_combo: Math.round(typeof maxCombo === "number" ? maxCombo : 0),
-      });
-      if (error) {
-        console.error(error.message);
-        return json(500, { error: "Greška pri slanju rezultata." });
-      }
-      const payload = data as { ok?: boolean; error?: string; isNewHighScore?: boolean; row?: ResultRow };
-      if (!payload?.ok || !payload.row) {
+
+      const row = await findByCode(userCode);
+      if (!row) {
         return json(404, { error: "Korisnički kod nije pronađen" });
       }
-      const user = toUser(payload.row);
+
+      const nextScore = Math.round(score);
+      const nextFloor = Math.round(typeof maxFloor === "number" ? maxFloor : 0);
+      const nextCombo = Math.round(typeof maxCombo === "number" ? maxCombo : 0);
+      const isNewHighScore = nextScore > asNumber(row.high_score);
+      const updates: Record<string, number | string> = {};
+
+      if (isNewHighScore) {
+        updates.high_score = nextScore;
+        updates.time_of_result = new Date().toISOString();
+      }
+      if (nextFloor > asNumber(row.max_floor)) {
+        updates.max_floor = nextFloor;
+      }
+      if (nextCombo > asNumber(row.max_combo)) {
+        updates.max_combo = nextCombo;
+      }
+
+      let saved: ResultRow = row;
+      if (Object.keys(updates).length > 0) {
+        const supabase = adminClient();
+        const { data, error } = await supabase
+          .from("Result")
+          .update(updates)
+          .eq("id", row.id)
+          .select("*")
+          .single();
+        if (error || !data) {
+          console.error(error?.message);
+          return json(500, { error: "Greška pri slanju rezultata." });
+        }
+        saved = data as ResultRow;
+      }
+
+      const user = toUser(saved);
       const rank = await getRank(user.highScore);
       return json(200, {
         success: true,
-        isNewHighScore: Boolean(payload.isNewHighScore),
+        isNewHighScore,
         user,
         rank,
+      });
+    }
+
+    if (action === "leaderboard") {
+      const supabase = adminClient();
+      const { data, error, count } = await supabase
+        .from("Result")
+        .select("id, username, high_score, time_of_result, avatar, max_floor, max_combo", { count: "exact" })
+        .eq("year", 2026)
+        .not("username", "is", null)
+        .neq("username", "")
+        .order("high_score", { ascending: false })
+        .limit(40);
+
+      if (error) {
+        console.error(error.message);
+        return json(500, { error: "Greška pri učitavanju rang liste." });
+      }
+
+      const leaderboard = (data ?? []).map((row, index) => {
+        const entry = row as Omit<ResultRow, "access_code">;
+        return {
+          id: String(entry.id),
+          userCode: "",
+          username: entry.username?.trim() || "Igrač",
+          avatar: entry.avatar || "guarana-original",
+          highScore: asNumber(entry.high_score),
+          maxFloor: asNumber(entry.max_floor),
+          maxCombo: asNumber(entry.max_combo),
+          createdAt: entry.time_of_result,
+          rank: index + 1,
+        };
+      });
+
+      return json(200, {
+        success: true,
+        leaderboard,
+        totalPlayers: count ?? leaderboard.length,
       });
     }
 

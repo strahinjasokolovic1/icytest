@@ -46,7 +46,7 @@ export const ControlsGuide: React.FC = () => {
           </div>
           <div className="min-w-0">
             <div className="text-xs font-black text-cyan-300 truncate">NITRO LET</div>
-            <div className="text-[10px] text-zinc-500 font-mono">Resetuje tečnost (+2000)</div>
+            <div className="text-[10px] text-zinc-500 font-mono">Resetuje tečnost na nulu (+2000)</div>
           </div>
         </div>
       </div>

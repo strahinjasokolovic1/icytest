@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { AuthModal } from './components/AuthModal';
-import { IcyTowerCanvas } from './components/IcyTowerCanvas';
+import { IcyTowerCanvas, getIsDesktopPlayfield } from './components/IcyTowerCanvas';
 import { Leaderboard } from './components/Leaderboard';
 import { UserProfileCard } from './components/UserProfileCard';
 import { ControlsGuide } from './components/ControlsGuide';
@@ -9,7 +9,7 @@ import { GuaranaAvatar } from './components/GuaranaAvatar';
 import { User } from './types';
 import { fetchLeaderboard, fetchUserByCode } from './lib/gameClient';
 import { hasSupabaseConfig } from './lib/supabaseClient';
-import { Zap, Play, Trophy, Layers, Flame, Sparkles } from 'lucide-react';
+import { Zap, Play, Trophy, Layers, Sparkles } from 'lucide-react';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -23,6 +23,7 @@ export default function App() {
   // Game session & screen flow state
   const [isGameActive, setIsGameActive] = useState(false);
   const [gameSessionKey, setGameSessionKey] = useState(0);
+  const [isDesktop, setIsDesktop] = useState(() => getIsDesktopPlayfield());
 
   // Game over state
   const [gameOverStats, setGameOverStats] = useState<{
@@ -79,6 +80,12 @@ export default function App() {
     }
     fetchGlobalTop();
   }, [fetchUserData, fetchGlobalTop]);
+
+  useEffect(() => {
+    const updateDesktop = () => setIsDesktop(getIsDesktopPlayfield());
+    window.addEventListener('resize', updateDesktop);
+    return () => window.removeEventListener('resize', updateDesktop);
+  }, []);
 
   const handleAuthSuccess = (newUser: User) => {
     setUser(newUser);
@@ -158,7 +165,9 @@ export default function App() {
   return (
     <div
       className={`min-h-screen bg-[#070709] text-white font-sans antialiased selection:bg-lime-500 selection:text-black ${
-        isGameActive ? 'flex flex-col justify-center items-center p-2 sm:p-4 overflow-x-hidden' : 'pb-10'
+        isGameActive
+          ? `flex flex-col overflow-hidden ${isDesktop ? 'h-screen p-0' : 'p-2 sm:p-4'}`
+          : 'pb-10'
       }`}
     >
       {/* Header (Hidden while in dedicated game mode) */}
@@ -192,7 +201,9 @@ export default function App() {
       {/* Main Container */}
       <main
         className={`w-full ${
-          isGameActive ? 'max-w-lg mx-auto' : 'max-w-7xl mx-auto px-4 pt-6 space-y-5'
+          isGameActive
+            ? `flex-1 min-h-0 flex flex-col ${isDesktop ? 'max-w-none' : 'max-w-lg mx-auto'}`
+            : 'max-w-7xl mx-auto px-4 pt-6 space-y-5'
         }`}
       >
         {/* Logged in User Profile Banner (Hidden while playing) */}
@@ -210,7 +221,7 @@ export default function App() {
 
         {/* Game Active Mode: Dedicated Game Screen */}
         {isGameActive ? (
-          <div className="w-full flex flex-col items-center animate-fade-in">
+          <div className="w-full flex-1 min-h-0 flex flex-col items-stretch animate-fade-in">
             <IcyTowerCanvas
               key={gameSessionKey}
               user={user}
@@ -283,7 +294,7 @@ export default function App() {
 
                   <div className="text-[11px] text-zinc-400 font-medium flex items-center justify-center gap-1.5">
                     <Zap className="w-3.5 h-3.5 text-yellow-400 fill-yellow-400" />
-                    <span>Nitro tile resetuje nivo tečnosti na dno!</span>
+                    <span>Nitro tile vraća tečnost na početnu visinu!</span>
                   </div>
                 </div>
               </div>

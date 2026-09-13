@@ -52,27 +52,5 @@ export async function submitScore(
 }
 
 export async function fetchLeaderboard(): Promise<{ leaderboard: LeaderboardEntry[]; totalPlayers: number }> {
-  const { data, error, count } = await getSupabase()
-    .from('leaderboard')
-    .select('id, username, high_score, time_of_result, avatar, max_floor, max_combo', { count: 'exact' })
-    .order('high_score', { ascending: false })
-    .limit(40);
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  const leaderboard = (data ?? []).map((row, index) => ({
-    id: String(row.id),
-    userCode: '',
-    username: row.username || 'Igrač',
-    avatar: row.avatar || 'guarana-original',
-    highScore: Number(row.high_score ?? 0),
-    maxFloor: Number(row.max_floor ?? 0),
-    maxCombo: Number(row.max_combo ?? 0),
-    createdAt: String(row.time_of_result ?? ''),
-    rank: index + 1,
-  }));
-
-  return { leaderboard, totalPlayers: count ?? leaderboard.length };
+  return invokeGameApi('leaderboard');
 }

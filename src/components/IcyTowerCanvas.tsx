@@ -3,7 +3,32 @@ import { sound } from '../lib/audio';
 import { User } from '../types';
 import { GuaranaAvatar } from './GuaranaAvatar';
 import { getAvatarImage } from '../lib/avatarImages';
-import { Volume2, VolumeX, Pause, Play, Smartphone, Zap, Home } from 'lucide-react';
+import { Volume2, VolumeX, Pause, Play, Smartphone, Keyboard, Zap, Home } from 'lucide-react';
+
+const CANVAS_WIDTH = 480;
+const CANVAS_HEIGHT = 640;
+const GROUND_Y = 585;
+const FLOOR_GAP = 144; // ~90% of a normal jump apex (~160px)
+const INITIAL_LIQUID_Y = 640;
+const PLAYER_SIZE = 42;
+const COMBO_TIMEOUT_SEC = 3;
+const WALL_BOUNCE_BOOST = 1.12;
+const WALL_BOUNCE_MAX_SPEED = 11.2;
+const RUN_MAX_SPEED = 9.6;
+const ROCKET_MAX_SPEED = 11.5;
+const GRAVITY = 0.48;
+const NORMAL_JUMP_VY = -12.4;
+const SUPER_JUMP_SPEED_THRESHOLD = 4.5;
+
+export function getIsDesktopPlayfield() {
+  if (typeof window === 'undefined') return false;
+  const coarse = window.matchMedia('(pointer: coarse)').matches;
+  return !coarse && window.innerWidth >= 1024;
+}
+
+function floorWorldY(floor: number) {
+  return GROUND_Y - floor * FLOOR_GAP;
+}
 
 interface IcyTowerCanvasProps {
   user: User | null;
@@ -89,6 +114,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   const touchRightRef = useRef(false);
   const tiltAngleRef = useRef(0);
   const [tiltEnabled] = useState(true);
+  const [isDesktop, setIsDesktop] = useState(() => getIsDesktopPlayfield());
+  const isDesktopRef = useRef(getIsDesktopPlayfield());
 
   // Refs for game loop state
   const gameStateRef = useRef({
@@ -100,9 +127,10 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     combo: 0,
     maxCombo: 0,
     lastLandedFloor: 0,
+    lastLandTime: 0,
     cameraY: 0,
     targetCameraY: 0,
-    screenBottomY: 640,
+    screenBottomY: INITIAL_LIQUID_Y,
     timeElapsed: 0,
     rocketFlightTimer: 0,
   });
@@ -110,11 +138,11 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   // Player physics ref (42x42px avatar head)
   const playerRef = useRef({
     x: 220,
-    y: 535,
-    width: 42,
-    height: 42,
+    y: GROUND_Y - PLAYER_SIZE,
+    width: PLAYER_SIZE,
+    height: PLAYER_SIZE,
     vx: 0,
-    vy: -12.4,
+    vy: NORMAL_JUMP_VY,
     isGrounded: false,
     facingRight: true,
     runTime: 0,
@@ -154,14 +182,14 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   // Generate platforms with 28px height for clear icons
   const initPlatforms = useCallback(() => {
     const plats: Platform[] = [];
-    const canvasWidth = 480;
+    const canvasWidth = CANVAS_WIDTH;
     const tileHeight = 28; // Thicker platform for beautiful icon visibility
 
     // Floor 0 (Ground platform)
     plats.push({
       floor: 0,
       x: 20,
-      y: 585,
+      y: GROUND_Y,
       width: canvasWidth - 40,
       height: tileHeight,
       type: 'normal',
@@ -170,7 +198,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
     // Generate floors 1 to 600
     for (let f = 1; f <= 600; f++) {
-      const y = 585 - f * 62;
+      const y = floorWorldY(f);
       const playLeft = 28;
       const playRight = canvasWidth - 28;
 
@@ -302,21 +330,23 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       combo: 0,
       maxCombo: 0,
       lastLandedFloor: 0,
+      lastLandTime: 0,
       cameraY: 0,
       targetCameraY: 0,
-      screenBottomY: 640,
+      screenBottomY: INITIAL_LIQUID_Y,
       timeElapsed: 0,
       rocketFlightTimer: 0,
     };
 
+    const desktopStart = isDesktopRef.current;
     playerRef.current = {
       x: 220,
-      y: 530,
-      width: 42,
-      height: 42,
+      y: GROUND_Y - PLAYER_SIZE,
+      width: PLAYER_SIZE,
+      height: PLAYER_SIZE,
       vx: 0,
-      vy: -12.4,
-      isGrounded: false,
+      vy: desktopStart ? 0 : NORMAL_JUMP_VY,
+      isGrounded: desktopStart,
       facingRight: true,
       runTime: 0,
       isRocketFlying: false,
@@ -345,6 +375,18 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       startGame();
     }
   }, [autoStart]);
+
+  useEffect(() => {
+    const updateDesktop = () => {
+      const next = getIsDesktopPlayfield();
+      isDesktopRef.current = next;
+      setIsDesktop(next);
+    };
+    updateDesktop();
+    window.addEventListener('resize', updateDesktop);
+    return () => window.removeEventListener('resize', updateDesktop);
+  }, []);
+
   useEffect(() => {
     const handleOrientation = (e: DeviceOrientationEvent) => {
       if (e.gamma !== null && e.gamma !== undefined) {
@@ -366,6 +408,16 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       keysRef.current[e.code] = true;
+
+      if (
+        e.code === 'Space' ||
+        e.code === 'ArrowUp' ||
+        e.code === 'ArrowDown' ||
+        e.code === 'ArrowLeft' ||
+        e.code === 'ArrowRight'
+      ) {
+        e.preventDefault();
+      }
 
       if (e.code === 'KeyP') {
         if (gameStateRef.current.isPlaying) {
@@ -413,8 +465,9 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
       const state = gameStateRef.current;
       const player = playerRef.current;
-      const canvasWidth = 480;
-      const canvasHeight = 640;
+      const canvasWidth = CANVAS_WIDTH;
+      const canvasHeight = CANVAS_HEIGHT;
+      const useAutoJump = !isDesktopRef.current;
 
       if (state.isPlaying && !state.isPaused) {
         physicsAccumulator += frameDt;
@@ -439,10 +492,16 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         // Gather Inputs
         const left = keysRef.current['ArrowLeft'] || keysRef.current['KeyA'] || touchLeftRef.current;
         const right = keysRef.current['ArrowRight'] || keysRef.current['KeyD'] || touchRightRef.current;
+        const jumpHeld =
+          keysRef.current['Space'] || keysRef.current['ArrowUp'] || keysRef.current['KeyW'];
         const tiltVal = tiltEnabled ? tiltAngleRef.current : 0;
+        const pushingLeft = left || tiltVal < -0.12;
+        const pushingRight = right || tiltVal > 0.12;
 
         // Horizontal Movement Physics
-        const maxSpeed = player.isRocketFlying ? 11.5 : 9.6;
+        const maxSpeed = player.isRocketFlying ? ROCKET_MAX_SPEED : WALL_BOUNCE_MAX_SPEED;
+        const runCap = player.isRocketFlying ? ROCKET_MAX_SPEED : RUN_MAX_SPEED;
+        const wallBoosted = Math.abs(player.vx) > runCap;
         const accel = player.isGrounded ? 0.78 : 0.58;
 
         if (Math.abs(tiltVal) > 0.12) {
@@ -462,25 +521,55 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
           player.runTime = Math.max(0, player.runTime - dt * 2);
         }
 
-        // Apply friction
+        // Apply friction; keep wall-boosted speed above run cap until it decays
         const friction = player.isRocketFlying ? 0.96 : 0.94;
         player.vx *= friction;
-        player.vx = Math.max(-maxSpeed, Math.min(maxSpeed, player.vx));
+        if (wallBoosted) {
+          player.vx = Math.max(-maxSpeed, Math.min(maxSpeed, player.vx));
+        } else {
+          player.vx = Math.max(-runCap, Math.min(runCap, player.vx));
+        }
+
+        const applySpeedJump = (speedAbs: number, withParticles: boolean) => {
+          const isSuperJump = speedAbs > SUPER_JUMP_SPEED_THRESHOLD;
+          if (isSuperJump) {
+            player.vy = Math.max(-19.0, -12.5 - (speedAbs - SUPER_JUMP_SPEED_THRESHOLD) * 0.9);
+            sound.playSuperJump(state.combo);
+            if (withParticles) {
+              addParticles(player.x + player.width / 2, player.y + player.height, '#22c55e', 14);
+            }
+          } else {
+            player.vy = NORMAL_JUMP_VY;
+            sound.playJump(Math.min(1, speedAbs / runCap));
+            if (withParticles) {
+              addParticles(player.x + player.width / 2, player.y + player.height, '#84cc16', 7);
+            }
+          }
+          player.isGrounded = false;
+        };
 
         // ROCKET FLIGHT LOGIC
         if (state.rocketFlightTimer > 0) {
           state.rocketFlightTimer -= dt;
           player.isRocketFlying = true;
           player.vy = -20.5;
-          // Keep liquid pushed far down while flying
-          state.screenBottomY = Math.max(state.screenBottomY, state.cameraY + canvasHeight + 200);
+          player.isGrounded = false;
 
           addParticles(player.x + 8, player.y + player.height, '#06b6d4', 2, true);
           addParticles(player.x + player.width - 8, player.y + player.height, '#f43f5e', 2, true);
           addParticles(player.x + player.width / 2, player.y + player.height + 4, '#fbbf24', 2, true);
         } else {
           player.isRocketFlying = false;
-          player.vy += 0.48;
+          if (player.isGrounded) {
+            player.vy = 0;
+          } else {
+            player.vy += GRAVITY;
+          }
+        }
+
+        // Manual jump on desktop (Space / W / ArrowUp) after gravity so jump height stays full
+        if (!useAutoJump && player.isGrounded && jumpHeld && !player.isRocketFlying) {
+          applySpeedJump(Math.abs(player.vx), true);
         }
 
         // Update positions
@@ -489,33 +578,46 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         player.y += player.vy;
         const playerFeet = player.y + player.height;
 
-        // WALL COLLISIONS & BOUNCES
+        // WALL COLLISIONS & BOUNCES (Icy Tower wall bounce: keep speed, boost if reversed)
         const leftWall = 18;
         const rightWall = canvasWidth - 18 - player.width;
 
-        if (player.x < leftWall) {
-          player.x = leftWall;
-          if (Math.abs(player.vx) > 3) {
+        if (player.x < leftWall || player.x > rightWall) {
+          const hitLeft = player.x < leftWall;
+          const incomingSpeed = Math.abs(player.vx);
+          player.x = hitLeft ? leftWall : rightWall;
+
+          if (incomingSpeed > 3) {
             sound.playWallBounce();
-            addParticles(leftWall, player.y + player.height / 2, '#4ade80', 6);
+            addParticles(
+              hitLeft ? leftWall : rightWall + player.width,
+              player.y + player.height / 2,
+              '#4ade80',
+              6
+            );
           }
-          player.vx = -player.vx * 0.82;
-        } else if (player.x > rightWall) {
-          player.x = rightWall;
-          if (Math.abs(player.vx) > 3) {
-            sound.playWallBounce();
-            addParticles(rightWall + player.width, player.y + player.height / 2, '#4ade80', 6);
+
+          const reversedInput = hitLeft ? pushingRight : pushingLeft;
+          let newSpeed = incomingSpeed;
+          if (reversedInput) {
+            newSpeed = Math.min(WALL_BOUNCE_MAX_SPEED, incomingSpeed * WALL_BOUNCE_BOOST);
           }
-          player.vx = -player.vx * 0.82;
+          player.vx = (hitLeft ? 1 : -1) * newSpeed;
+          player.facingRight = hitLeft;
         }
 
-        // PLATFORM COLLISION & AUTOMATIC JUMP
+        // Combo timeout (~3s without reaching a new floor)
+        if (state.combo > 0 && state.timeElapsed - state.lastLandTime > COMBO_TIMEOUT_SEC) {
+          state.combo = 0;
+        }
+
+        // PLATFORM COLLISION & JUMP
         let groundedThisFrame = false;
 
         if (player.vy >= 0) {
-          const approxFloor = Math.round((585 - playerFeet) / 62);
-          const from = Math.max(0, approxFloor - 2);
-          const to = Math.min(platformsRef.current.length - 1, approxFloor + 2);
+          const approxFloor = Math.round((GROUND_Y - playerFeet) / FLOOR_GAP);
+          const from = Math.max(0, approxFloor - 3);
+          const to = Math.min(platformsRef.current.length - 1, approxFloor + 3);
 
           for (let i = from; i <= to; i++) {
             const plat = platformsRef.current[i];
@@ -530,6 +632,11 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
               player.y = plat.y - player.height;
               groundedThisFrame = true;
 
+              // Stay on the same platform while waiting to jump (desktop)
+              if (player.isGrounded && plat.type === 'normal') {
+                break;
+              }
+
               const speedAbs = Math.abs(player.vx);
 
               // 1. ROCKET NITRO PLATFORM
@@ -538,9 +645,9 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
                 state.score += 2000;
                 state.rocketFlightTimer = 1.35;
                 player.vy = -23.5;
+                player.isGrounded = false;
 
-                // DRAIN & RESET TOXIC SODA TO THE VERY BOTTOM (Far below camera)
-                state.screenBottomY = state.cameraY + canvasHeight + 250;
+                state.screenBottomY = INITIAL_LIQUID_Y;
 
                 addParticles(plat.x + plat.width / 2, plat.y, '#06b6d4', 8, true);
                 addParticles(plat.x + plat.width / 2, plat.y, '#ec4899', 6, true);
@@ -551,50 +658,38 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
               // 2. SPRING PLATFORM
               else if (plat.type === 'spring') {
                 player.vy = -17.8;
+                player.isGrounded = false;
                 sound.playSuperJump(3);
                 addParticles(player.x + player.width / 2, plat.y, '#f59e0b', 16);
                 triggerComboPopup('SUPER JUMP!', 300, player.x, player.y - state.cameraY, '#eab308');
               }
-              // 3. VANISHING FRACTURED PLATFORM
+              // 3. VANISHING FRACTURED PLATFORM (always bounce — tile is gone)
               else if (plat.type === 'vanishing') {
                 plat.isCracked = true;
                 plat.y = 999999;
                 sound.playPlatformBreak();
 
-                // Shatter into flying fractured shards
                 addParticles(plat.x + plat.width / 2, playerFeet, '#ef4444', 12, false, true);
                 addParticles(plat.x + plat.width * 0.25, playerFeet, '#f97316', 8, false, true);
                 addParticles(plat.x + plat.width * 0.75, playerFeet, '#7f1d1d', 8, false, true);
 
-                const isSuperJump = speedAbs > 4.5;
-                if (isSuperJump) {
-                  player.vy = Math.max(-19.0, -12.5 - (speedAbs - 4.5) * 0.9);
-                  sound.playSuperJump(state.combo);
-                } else {
-                  player.vy = -12.4;
-                  sound.playJump(Math.min(1, speedAbs / maxSpeed));
-                }
+                applySpeedJump(speedAbs, false);
               }
               // 4. NORMAL PLATFORM
-              else {
-                const isSuperJump = speedAbs > 4.5;
-                if (isSuperJump) {
-                  const superPower = -12.5 - (speedAbs - 4.5) * 0.9;
-                  player.vy = Math.max(-19.0, superPower);
-                  sound.playSuperJump(state.combo);
-                  addParticles(player.x + player.width / 2, plat.y, '#22c55e', 14);
-                } else {
-                  player.vy = -12.4;
-                  sound.playJump(Math.min(1, speedAbs / maxSpeed));
-                  addParticles(player.x + player.width / 2, plat.y, '#84cc16', 7);
-                }
+              else if (useAutoJump) {
+                applySpeedJump(speedAbs, true);
+              } else {
+                player.vy = 0;
+                player.isGrounded = true;
               }
 
-              player.isGrounded = false;
-
               // CALCULATE FLOORS AND COMBOS
-              if (plat.floor > state.lastLandedFloor) {
+              if (plat.floor < state.lastLandedFloor) {
+                state.combo = 0;
+                state.lastLandedFloor = plat.floor;
+              } else if (plat.floor > state.lastLandedFloor) {
                 const skipped = plat.floor - state.lastLandedFloor;
+                state.lastLandTime = state.timeElapsed;
 
                 if (skipped >= 2) {
                   state.combo += 1;
@@ -613,6 +708,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
                   else if (skipped >= 6) comboText = 'ULTRA GUARANA!';
 
                   triggerComboPopup(`${comboText} +${bonusPoints}`, bonusPoints, player.x, player.y - state.cameraY);
+                  sound.playCombo(skipped);
                 } else {
                   state.combo = 0;
                   state.score += 10;
@@ -631,7 +727,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
           }
         }
 
-        if (!groundedThisFrame && player.isGrounded && player.vy > 1) {
+        if (!groundedThisFrame && player.isGrounded) {
           player.isGrounded = false;
         }
 
@@ -649,7 +745,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
         const maxBuffer = Math.max(300, canvasHeight - Math.min(state.timeElapsed * 1.2, 160) - state.maxFloorReached * 0.6);
         const deadlineMax = state.cameraY + maxBuffer;
-        if (state.screenBottomY > deadlineMax) {
+        const liquidBelowView = state.screenBottomY >= state.cameraY + canvasHeight;
+        if (!liquidBelowView && state.screenBottomY > deadlineMax) {
           state.screenBottomY = deadlineMax;
         }
 
@@ -724,7 +821,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
       // TARGET RECORD MARKERS (Clean typography, no emojis)
       if (user && user.maxFloor > 0) {
-        const pbY = 585 - user.maxFloor * 62;
+        const pbY = floorWorldY(user.maxFloor);
         ctx.strokeStyle = '#4ade80';
         ctx.lineWidth = 1.5;
         ctx.setLineDash([8, 4]);
@@ -741,7 +838,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
       if (globalTopScore > 0) {
         const topFloorApprox = Math.round(globalTopScore / 170);
-        const topY = 585 - topFloorApprox * 62;
+        const topY = floorWorldY(topFloorApprox);
         ctx.strokeStyle = '#facc15';
         ctx.lineWidth = 1.5;
         ctx.setLineDash([6, 4]);
@@ -982,7 +1079,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       if (p.isRocketFlying) {
         ctx.shadowColor = '#06b6d4';
         ctx.shadowBlur = 18;
-      } else if (Math.abs(p.vx) > 4.5) {
+      } else if (Math.abs(p.vx) > SUPER_JUMP_SPEED_THRESHOLD) {
         ctx.shadowColor = '#22c55e';
         ctx.shadowBlur = 12;
       }
@@ -1116,9 +1213,17 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   }, [onGameOver, user, globalTopScore, globalTopUser, tiltEnabled]);
 
   return (
-    <div className="flex flex-col items-center w-full max-w-lg mx-auto min-w-0 overflow-x-hidden">
+    <div
+      className={`flex flex-col items-center w-full min-w-0 overflow-hidden ${
+        isDesktop ? 'h-full flex-1 min-h-0 max-w-none' : 'max-w-lg mx-auto overflow-x-hidden'
+      }`}
+    >
       {/* Game Header Stats Bar */}
-      <div className="w-full bg-zinc-950 border-2 border-b-0 border-lime-500/40 rounded-t-3xl px-2 py-2 sm:p-4 flex items-center justify-between gap-2 min-w-0 shadow-2xl text-white">
+      <div
+        className={`w-full bg-zinc-950 border-lime-500/40 px-2 py-2 sm:p-4 flex items-center justify-between gap-2 min-w-0 shadow-2xl text-white shrink-0 ${
+          isDesktop ? 'border-b-2 rounded-none' : 'border-2 border-b-0 rounded-t-3xl'
+        }`}
+      >
         <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
           <div className="bg-black/90 border border-lime-500/40 px-2 py-1 sm:px-3 sm:py-1.5 rounded-2xl shadow-inner">
             <span className="text-[9px] sm:text-[10px] text-lime-400 block font-black uppercase tracking-wider">REZULTAT</span>
@@ -1168,12 +1273,16 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       </div>
 
       {/* Main Canvas Container */}
-      <div className="relative w-full aspect-[3/4] bg-black border-2 border-lime-500/40 shadow-[0_0_30px_rgba(0,0,0,0.9)] overflow-hidden">
+      <div
+        className={`relative w-full bg-black border-lime-500/40 shadow-[0_0_30px_rgba(0,0,0,0.9)] overflow-hidden ${
+          isDesktop ? 'flex-1 min-h-0 border-x-0' : 'aspect-[3/4] border-2'
+        }`}
+      >
         <canvas
           ref={canvasRef}
-          width={480}
-          height={640}
-          className="w-full h-full object-contain block"
+          width={CANVAS_WIDTH}
+          height={CANVAS_HEIGHT}
+          className={`w-full h-full block ${isDesktop ? 'object-fill' : 'object-contain'}`}
         />
 
         {/* Minimalist Overlay when game has not started (Clean, zero text clutter) */}
@@ -1212,14 +1321,24 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       </div>
 
       {/* Sleek Control Bar below canvas */}
-      <div className="w-full bg-zinc-950 border-2 border-t-0 border-lime-500/40 rounded-b-3xl p-3 flex items-center justify-between gap-2 text-xs text-zinc-400 shadow-2xl">
+      <div
+        className={`w-full bg-zinc-950 border-lime-500/40 p-3 flex items-center justify-between gap-2 text-xs text-zinc-400 shadow-2xl shrink-0 ${
+          isDesktop ? 'border-t-2 rounded-none' : 'border-2 border-t-0 rounded-b-3xl'
+        }`}
+      >
         <div className="flex items-center space-x-2">
-          <Smartphone className="w-4 h-4 text-lime-400 shrink-0" />
-          <span className="font-mono text-zinc-300">← → / A D / Tilt</span>
+          {isDesktop ? (
+            <Keyboard className="w-4 h-4 text-lime-400 shrink-0" />
+          ) : (
+            <Smartphone className="w-4 h-4 text-lime-400 shrink-0" />
+          )}
+          <span className="font-mono text-zinc-300">
+            {isDesktop ? '← → / A D / Space' : '← → / A D / Tilt'}
+          </span>
         </div>
         <div className="flex items-center space-x-1.5 bg-lime-500/15 text-lime-400 px-2.5 py-1 rounded-xl border border-lime-500/30 font-black text-[10px] uppercase">
           <Zap className="w-3 h-3 fill-lime-400" />
-          <span>AUTO JUMP</span>
+          <span>{isDesktop ? 'SPACE SKOK' : 'AUTO JUMP'}</span>
         </div>
       </div>
     </div>
