@@ -10,6 +10,11 @@ const CANVAS_HEIGHT = 640;
 const GROUND_Y = 585;
 const FLOOR_GAP = 144; // ~90% of a normal jump apex (~160px)
 const PLAYER_SIZE = 48; // ~15% larger than 42
+const TILE_SIZE = 48;
+const TILE_CORNER_RADIUS = 8;
+const TILE_COUNT_EARLY = 4;
+const TILE_COUNT_LATE = 3;
+const TILE_COUNT_SWITCH_FLOOR = 28;
 const COMBO_TIMEOUT_SEC = 3;
 const WALL_BOUNCE_BOOST = 1.18;
 const WALL_BOUNCE_REVERSE_BOOST = 1.28;
@@ -32,6 +37,10 @@ export function getIsDesktopPlayfield() {
 
 function floorWorldY(floor: number) {
   return GROUND_Y - floor * FLOOR_GAP;
+}
+
+function platformTileCount(floor: number) {
+  return floor <= TILE_COUNT_SWITCH_FLOOR ? TILE_COUNT_EARLY : TILE_COUNT_LATE;
 }
 
 interface IcyTowerCanvasProps {
@@ -72,6 +81,23 @@ interface ComboPopup {
 
 export type PlatformType = 'normal' | 'vanishing' | 'spring' | 'rocket';
 
+const TILE_SRC: Record<PlatformType, string> = {
+  normal: '/tiles/normal.png',
+  vanishing: '/tiles/vanishing.png',
+  spring: '/tiles/spring.png',
+  rocket: '/tiles/rocket.png',
+};
+
+function createTileImages() {
+  const images = {} as Record<PlatformType, HTMLImageElement>;
+  (Object.keys(TILE_SRC) as PlatformType[]).forEach((type) => {
+    const img = new Image();
+    img.src = TILE_SRC[type];
+    images[type] = img;
+  });
+  return images;
+}
+
 interface Platform {
   floor: number;
   x: number;
@@ -79,9 +105,9 @@ interface Platform {
   width: number;
   height: number;
   type: PlatformType;
+  tiles: number;
   isCracked?: boolean;
   pulsePhase?: number;
-  cracks?: Array<{ x1: number; y1: number; x2: number; y2: number }>;
 }
 
 export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
@@ -159,37 +185,38 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   const particlesRef = useRef<Particle[]>([]);
   const comboPopupsRef = useRef<ComboPopup[]>([]);
   const keysRef = useRef<Record<string, boolean>>({});
+  const tileImagesRef = useRef<Record<PlatformType, HTMLImageElement> | null>(null);
+  if (!tileImagesRef.current && typeof Image !== 'undefined') {
+    tileImagesRef.current = createTileImages();
+  }
 
-  // Generate platforms with 28px height for clear icons
   const initPlatforms = useCallback(() => {
     const plats: Platform[] = [];
     const canvasWidth = CANVAS_WIDTH;
-    const tileHeight = 28; // Thicker platform for beautiful icon visibility
+    const playLeft = 28;
+    const playRight = canvasWidth - 28;
 
-    // Floor 0 (Ground platform)
+    const groundTiles = Math.max(4, Math.floor((playRight - playLeft) / TILE_SIZE));
+    const groundWidth = groundTiles * TILE_SIZE;
     plats.push({
       floor: 0,
-      x: 20,
+      x: Math.floor((canvasWidth - groundWidth) / 2),
       y: GROUND_Y,
-      width: canvasWidth - 40,
-      height: tileHeight,
+      width: groundWidth,
+      height: TILE_SIZE,
+      tiles: groundTiles,
       type: 'normal',
       pulsePhase: 0,
     });
 
-    // Generate floors 1 to 600
     for (let f = 1; f <= 600; f++) {
       const y = floorWorldY(f);
-      const playLeft = 28;
-      const playRight = canvasWidth - 28;
+      const tiles = platformTileCount(f);
+      const width = tiles * TILE_SIZE;
+      const maxX = playRight - width;
 
-      let width: number;
       let x: number;
-
-      // Early floors are narrow and alternate sides so standing still cannot clear them.
       if (f <= 14) {
-        width = 86 + Math.floor(Math.random() * 28);
-        const maxX = playRight - width;
         const band = Math.max(8, Math.floor((maxX - playLeft) * 0.38));
         if (f % 2 === 1) {
           x = playLeft + Math.floor(Math.random() * band);
@@ -197,38 +224,17 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
           x = maxX - Math.floor(Math.random() * band);
         }
       } else {
-        const baseNarrow = 150 * Math.pow(0.993, f - 14);
-        width = Math.max(68, Math.round(baseNarrow + (Math.random() * 16 - 8)));
-        x = Math.floor(playLeft + Math.random() * Math.max(8, playRight - playLeft - width));
+        x = Math.floor(playLeft + Math.random() * Math.max(8, maxX - playLeft));
       }
 
       let type: PlatformType = 'normal';
       const rand = Math.random();
-
       if (f > 4 && rand < 0.038) {
-        type = 'rocket'; // Nitro Lightning (+2000)
+        type = 'rocket';
       } else if (f > 3 && rand >= 0.038 && rand < 0.18) {
-        type = 'spring'; // Super Jump Up-Arrow
+        type = 'spring';
       } else if (f > 5 && rand >= 0.18 && rand < 0.36) {
-        type = 'vanishing'; // Cracked Fracture Tile
-      } else {
-        type = 'normal';
-      }
-
-      // Generate fracture crack lines
-      const cracks: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
-      if (type === 'vanishing') {
-        const numCracks = Math.floor(width / 16) + 3;
-        for (let c = 0; c < numCracks; c++) {
-          const startRelX = Math.random() * width;
-          const endRelX = startRelX + (Math.random() * 20 - 10);
-          cracks.push({
-            x1: startRelX,
-            y1: Math.random() * 7,
-            x2: endRelX,
-            y2: tileHeight - Math.random() * 7,
-          });
-        }
+        type = 'vanishing';
       }
 
       plats.push({
@@ -236,10 +242,10 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         x,
         y,
         width,
-        height: tileHeight,
+        height: TILE_SIZE,
+        tiles,
         type,
         pulsePhase: Math.random() * Math.PI * 2,
-        cracks,
       });
     }
 
@@ -708,7 +714,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
             if (
               playerFeet >= plat.y &&
-              prevFeet <= plat.y + 16 &&
+              prevFeet <= plat.y + 22 &&
               player.x + player.width >= plat.x &&
               player.x <= plat.x + plat.width
             ) {
@@ -911,181 +917,48 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         ctx.fillText(`Top #1 (${globalTopUser}): L${topFloorApprox}`, canvasWidth - 210, topY - 6);
       }
 
-      // DRAW 4 PLATFORM TYPES (Thick 28px tiles with bold, clear vector icons)
+      // DRAW PLATFORMS as whole tile sprites
+      const tileImages = tileImagesRef.current;
       for (const plat of platformsRef.current) {
         if (plat.isCracked) continue;
-        if (plat.y < state.cameraY - 40 || plat.y > state.cameraY + canvasHeight + 40) continue;
+        if (plat.y < state.cameraY - TILE_SIZE || plat.y > state.cameraY + canvasHeight + TILE_SIZE) continue;
+
+        const img = tileImages?.[plat.type];
+        const pulse = Math.sin(time * 0.008 + (plat.pulsePhase || 0)) * 0.25 + 0.75;
 
         ctx.save();
-        const midX = plat.x + plat.width / 2;
-        const midY = plat.y + plat.height / 2;
-
-        // ----------------------------------------------------
-        // TYPE 1: NITRO / ROCKET (THICK 28px WITH BOLD LIGHTNING BOLT)
-        // ----------------------------------------------------
         if (plat.type === 'rocket') {
-          const pulse = Math.sin(time * 0.008 + (plat.pulsePhase || 0)) * 0.3 + 0.7;
-
-          ctx.shadowColor = '#06b6d4';
-          ctx.shadowBlur = 6 * pulse;
-
-          const rocketGrad = ctx.createLinearGradient(plat.x, plat.y, plat.x, plat.y + plat.height);
-          rocketGrad.addColorStop(0, '#06b6d4');
-          rocketGrad.addColorStop(0.5, '#3b82f6');
-          rocketGrad.addColorStop(1, '#9333ea');
-          ctx.fillStyle = rocketGrad;
-          ctx.beginPath();
-          ctx.roundRect(plat.x, plat.y, plat.width, plat.height, [8]);
-          ctx.fill();
-
-          ctx.strokeStyle = '#67e8f9';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-
-          // Top Neon Gloss Line
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(plat.x + 4, plat.y + 1.5, plat.width - 8, 3);
-
-          // Animated Twin Jet Thruster Flames below
-          const flameH = 8 + Math.sin(time * 0.02) * 4;
-          ctx.fillStyle = '#f43f5e';
-          ctx.beginPath();
-          ctx.moveTo(plat.x + 10, plat.y + plat.height);
-          ctx.lineTo(plat.x + 16, plat.y + plat.height + flameH);
-          ctx.lineTo(plat.x + 22, plat.y + plat.height);
-          ctx.fill();
-
-          ctx.beginPath();
-          ctx.moveTo(plat.x + plat.width - 22, plat.y + plat.height);
-          ctx.lineTo(plat.x + plat.width - 16, plat.y + plat.height + flameH);
-          ctx.lineTo(plat.x + plat.width - 10, plat.y + plat.height);
-          ctx.fill();
-
-          // CRISP, BOLD VECTOR LIGHTNING BOLT ICON (LUCIDE ZAP STYLE)
-          ctx.shadowColor = '#ffffff';
-          ctx.shadowBlur = 10;
-          ctx.fillStyle = '#fef08a';
-          ctx.beginPath();
-          ctx.moveTo(midX + 3, plat.y + 4);
-          ctx.lineTo(midX - 7, midY + 1);
-          ctx.lineTo(midX - 1, midY + 1);
-          ctx.lineTo(midX - 3, plat.y + plat.height - 4);
-          ctx.lineTo(midX + 7, midY - 1);
-          ctx.lineTo(midX + 1, midY - 1);
-          ctx.closePath();
-          ctx.fill();
-        }
-
-        // ----------------------------------------------------
-        // TYPE 2: SPRING / SUPER BOUNCE (THICK 28px WITH BOLD UP-ARROW)
-        // ----------------------------------------------------
-        else if (plat.type === 'spring') {
-          const pulse = Math.sin(time * 0.006 + (plat.pulsePhase || 0)) * 0.2 + 0.8;
+          ctx.shadowColor = '#38bdf8';
+          ctx.shadowBlur = 10 * pulse;
+        } else if (plat.type === 'spring') {
           ctx.shadowColor = '#eab308';
-          ctx.shadowBlur = 12 * pulse;
-
-          const springGrad = ctx.createLinearGradient(plat.x, plat.y, plat.x, plat.y + plat.height);
-          springGrad.addColorStop(0, '#fde047');
-          springGrad.addColorStop(0.5, '#eab308');
-          springGrad.addColorStop(1, '#ca8a04');
-          ctx.fillStyle = springGrad;
-          ctx.beginPath();
-          ctx.roundRect(plat.x, plat.y, plat.width, plat.height, [8]);
-          ctx.fill();
-
-          ctx.strokeStyle = '#fef08a';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-
-          // Top Gloss Line
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(plat.x + 4, plat.y + 1.5, plat.width - 8, 3);
-
-          // CRISP, BOLD VECTOR ARROW-UP ICON (LUCIDE ARROW-UP STYLE)
-          ctx.fillStyle = '#09090b';
-          ctx.shadowBlur = 0;
-          ctx.beginPath();
-          ctx.moveTo(midX, plat.y + 4.5);
-          ctx.lineTo(midX - 8, midY + 1.5);
-          ctx.lineTo(midX - 3.5, midY + 1.5);
-          ctx.lineTo(midX - 3.5, plat.y + plat.height - 4.5);
-          ctx.lineTo(midX + 3.5, plat.y + plat.height - 4.5);
-          ctx.lineTo(midX + 3.5, midY + 1.5);
-          ctx.lineTo(midX + 8, midY + 1.5);
-          ctx.closePath();
-          ctx.fill();
+          ctx.shadowBlur = 8 * pulse;
         }
 
-        // ----------------------------------------------------
-        // TYPE 3: VANISHING / FRACTURED CRACKED TILE (28px THICK)
-        // ----------------------------------------------------
-        else if (plat.type === 'vanishing') {
-          const vanishGrad = ctx.createLinearGradient(plat.x, plat.y, plat.x, plat.y + plat.height);
-          vanishGrad.addColorStop(0, '#ef4444');
-          vanishGrad.addColorStop(0.5, '#dc2626');
-          vanishGrad.addColorStop(1, '#5c1010');
-          ctx.fillStyle = vanishGrad;
-          ctx.beginPath();
-          ctx.roundRect(plat.x, plat.y, plat.width, plat.height, [7]);
-          ctx.fill();
-
-          ctx.strokeStyle = '#f87171';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-
-          // FRACTURE CRACK LINES ACROSS THE 28px THICK TILE
-          ctx.strokeStyle = '#18181b';
-          ctx.lineWidth = 2.5;
-          ctx.beginPath();
-          if (plat.cracks) {
-            for (const crack of plat.cracks) {
-              ctx.moveTo(plat.x + crack.x1, plat.y + crack.y1);
-              ctx.lineTo(plat.x + crack.x2, plat.y + crack.y2);
-            }
+        const count = plat.tiles || Math.round(plat.width / TILE_SIZE);
+        if (img && img.complete && img.naturalWidth > 0) {
+          for (let i = 0; i < count; i++) {
+            const tx = plat.x + i * TILE_SIZE;
+            ctx.save();
+            ctx.beginPath();
+            ctx.roundRect(tx, plat.y, TILE_SIZE, TILE_SIZE, TILE_CORNER_RADIUS);
+            ctx.clip();
+            ctx.drawImage(img, tx, plat.y, TILE_SIZE, TILE_SIZE);
+            ctx.restore();
           }
-          ctx.stroke();
-
-          // Glowing glowing hot magma orange fracture highlights
-          ctx.strokeStyle = '#fdba74';
-          ctx.lineWidth = 1.4;
+        } else {
           ctx.beginPath();
-          if (plat.cracks) {
-            for (const crack of plat.cracks) {
-              ctx.moveTo(plat.x + crack.x1 + 1, plat.y + crack.y1);
-              ctx.lineTo(plat.x + crack.x2 + 1, plat.y + crack.y2);
-            }
-          }
-          ctx.stroke();
-        }
-
-        // ----------------------------------------------------
-        // TYPE 4: NORMAL STANDARD GUARANA GREEN TILE (28px THICK)
-        // ----------------------------------------------------
-        else {
-          const normalGrad = ctx.createLinearGradient(plat.x, plat.y, plat.x, plat.y + plat.height);
-          normalGrad.addColorStop(0, '#22c55e');
-          normalGrad.addColorStop(0.6, '#15803d');
-          normalGrad.addColorStop(1, '#14532d');
-          ctx.fillStyle = normalGrad;
-          ctx.beginPath();
-          ctx.roundRect(plat.x, plat.y, plat.width, plat.height, [8]);
-          ctx.fill();
-
-          ctx.strokeStyle = '#4ade80';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-
-          // Top Gloss Light line
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
-          ctx.fillRect(plat.x + 4, plat.y + 2, plat.width - 8, 3);
-
-          // Subtle Emerald Center Glow Dot
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
-          ctx.beginPath();
-          ctx.arc(midX, midY, 3, 0, Math.PI * 2);
+          ctx.roundRect(plat.x, plat.y, plat.width, plat.height, TILE_CORNER_RADIUS);
+          ctx.fillStyle =
+            plat.type === 'rocket'
+              ? '#2563eb'
+              : plat.type === 'spring'
+                ? '#eab308'
+                : plat.type === 'vanishing'
+                  ? '#dc2626'
+                  : '#16a34a';
           ctx.fill();
         }
-
         ctx.restore();
       }
 
