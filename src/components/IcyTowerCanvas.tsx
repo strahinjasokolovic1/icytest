@@ -7,12 +7,14 @@ import { Volume2, VolumeX, Pause, Play, Smartphone, Keyboard, Zap, Home, Chevron
 
 const CANVAS_WIDTH = 480;
 const CANVAS_HEIGHT = 640;
-const GROUND_Y = 585;
+const LIQUID_HEIGHT = 100;
+const LIQUID_SURFACE_Y = CANVAS_HEIGHT - LIQUID_HEIGHT;
+const TILE_SIZE = 32;
+const TILE_CORNER_RADIUS = 5;
+const GROUND_Y = LIQUID_SURFACE_Y - TILE_SIZE - 12;
 const FLOOR_HEIGHT = 120;
 const FLOOR_GAP = FLOOR_HEIGHT;
 const PLAYER_SIZE = 48;
-const TILE_SIZE = 32;
-const TILE_CORNER_RADIUS = 5;
 const TILE_COUNT_START = 5;
 const TILE_COUNT_MID = 4;
 const TILE_COUNT_LATE = 3;
@@ -81,6 +83,14 @@ interface Particle {
   isShard?: boolean;
   rotation?: number;
   vRot?: number;
+}
+
+interface ToxicBubble {
+  x: number;
+  relY: number;
+  size: number;
+  phase: number;
+  alpha: number;
 }
 
 interface ComboPopup {
@@ -283,6 +293,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   const platformsRef = useRef<Platform[]>([]);
   const particlesRef = useRef<Particle[]>([]);
   const comboPopupsRef = useRef<ComboPopup[]>([]);
+  const toxicBubblesRef = useRef<ToxicBubble[]>([]);
   const keysRef = useRef<Record<string, boolean>>({});
   const tileImagesRef = useRef<Record<PlatformType, HTMLImageElement> | null>(null);
   const nextFloorRef = useRef(1);
@@ -316,6 +327,18 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     }
     nextFloorRef.current = LIVE_FLOOR_AHEAD + 1;
     platformsRef.current = plats;
+
+    const bubbles: ToxicBubble[] = [];
+    for (let i = 0; i < 14; i++) {
+      bubbles.push({
+        x: 28 + Math.random() * (CANVAS_WIDTH - 56),
+        relY: Math.random() * (LIQUID_HEIGHT - 16) + 8,
+        size: Math.random() * 5 + 2,
+        phase: Math.random() * Math.PI * 2,
+        alpha: Math.random() * 0.55 + 0.3,
+      });
+    }
+    toxicBubblesRef.current = bubbles;
   }, []);
 
   // Spawn particles
@@ -884,7 +907,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
           state.cameraY += (targetCamY - state.cameraY) * 0.16;
         }
 
-        if (player.y > state.cameraY + canvasHeight + 40) {
+        const liquidTopWorld = state.cameraY + canvasHeight - LIQUID_HEIGHT;
+        if (player.y + player.height * 0.45 > liquidTopWorld) {
           state.isPlaying = false;
           setIsPlaying(false);
           sound.playGameOver();
@@ -1107,6 +1131,53 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       ctx.restore(); // player sprite
 
       ctx.restore(); // camera
+
+      const liquidTopY = canvasHeight - LIQUID_HEIGHT;
+      const liquidGrad = ctx.createLinearGradient(0, liquidTopY, 0, canvasHeight);
+      liquidGrad.addColorStop(0, 'rgba(16, 185, 129, 0.94)');
+      liquidGrad.addColorStop(0.25, 'rgba(5, 150, 105, 0.96)');
+      liquidGrad.addColorStop(0.65, 'rgba(6, 78, 59, 0.98)');
+      liquidGrad.addColorStop(1, '#022c22');
+      ctx.fillStyle = liquidGrad;
+
+      ctx.beginPath();
+      ctx.moveTo(18, canvasHeight);
+      ctx.lineTo(18, liquidTopY);
+      for (let x = 18; x <= canvasWidth - 18; x += 6) {
+        const wave =
+          Math.sin(time * 0.005 + x * 0.035) * 5 +
+          Math.sin(time * 0.009 + x * 0.06) * 2.5;
+        ctx.lineTo(x, liquidTopY + wave);
+      }
+      ctx.lineTo(canvasWidth - 18, canvasHeight);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = '#a3e635';
+      ctx.lineWidth = 4;
+      ctx.shadowColor = '#84cc16';
+      ctx.shadowBlur = 12;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      for (const b of toxicBubblesRef.current) {
+        const bY = liquidTopY + b.relY;
+        const bX = b.x + Math.sin(b.phase) * 4;
+        if (bY < liquidTopY || bY > canvasHeight) continue;
+        ctx.save();
+        ctx.fillStyle = `rgba(163, 230, 53, ${b.alpha * 0.65})`;
+        ctx.beginPath();
+        ctx.arc(bX, bY, b.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+        ctx.beginPath();
+        ctx.arc(bX - b.size * 0.3, bY - b.size * 0.3, b.size * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
 
       const overlayGauge = state.comboGauge;
       const barWidth = 12;
