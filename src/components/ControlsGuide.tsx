@@ -1,7 +1,7 @@
 import React from 'react';
 
 const TILES = [
-  { src: '/tiles/normal.png', name: 'STANDARD', hint: 'Normalan skok' },
+  { src: '/tiles/normal.png', name: 'STANDARD', hint: '3 skoka — puca i sve ispod' },
   { src: '/tiles/vanishing.png', name: 'PUCA', hint: 'Nestaje 1x' },
   { src: '/tiles/spring.png', name: 'SUPER SKOK', hint: 'Visoki odraz' },
   { src: '/tiles/rocket.png', name: 'NITRO LET', hint: 'Mega skok (+2000)' },
