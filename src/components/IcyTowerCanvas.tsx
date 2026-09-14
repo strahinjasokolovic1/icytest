@@ -11,11 +11,13 @@ const GROUND_Y = 585;
 const FLOOR_HEIGHT = 120;
 const FLOOR_GAP = FLOOR_HEIGHT;
 const PLAYER_SIZE = 48;
-const TILE_SIZE = 48;
-const TILE_CORNER_RADIUS = 8;
-const TILE_COUNT_EARLY = 4;
+const TILE_SIZE = 32;
+const TILE_CORNER_RADIUS = 5;
+const TILE_COUNT_START = 5;
+const TILE_COUNT_MID = 4;
 const TILE_COUNT_LATE = 3;
-const TILE_COUNT_SWITCH_FLOOR = 28;
+const TILE_COUNT_MID_FROM_FLOOR = 22;
+const TILE_COUNT_LATE_FROM_FLOOR = 48;
 const WALL_BOUNCE_MULT = 1.18;
 const SPEED_CAP = 16;
 const MAX_BASE_SPEED = 7;
@@ -51,7 +53,9 @@ function floorWorldY(floor: number) {
 }
 
 function platformTileCount(floor: number) {
-  return floor <= TILE_COUNT_SWITCH_FLOOR ? TILE_COUNT_EARLY : TILE_COUNT_LATE;
+  if (floor >= TILE_COUNT_LATE_FROM_FLOOR) return TILE_COUNT_LATE;
+  if (floor >= TILE_COUNT_MID_FROM_FLOOR) return TILE_COUNT_MID;
+  return TILE_COUNT_START;
 }
 
 interface IcyTowerCanvasProps {
@@ -289,7 +293,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   const initPlatforms = useCallback(() => {
     const playLeft = 28;
     const playRight = CANVAS_WIDTH - 28;
-    const groundTiles = Math.max(4, Math.floor((playRight - playLeft) / TILE_SIZE));
+    const groundTiles = Math.max(5, Math.floor((playRight - playLeft) / TILE_SIZE));
     const groundWidth = groundTiles * TILE_SIZE;
     const plats: Platform[] = [
       {
