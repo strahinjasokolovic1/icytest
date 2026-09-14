@@ -1,63 +1,34 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { sound } from '../lib/audio';
 import { User } from '../types';
 import { GuaranaAvatar } from './GuaranaAvatar';
 import { getAvatarImage } from '../lib/avatarImages';
 import { Volume2, VolumeX, Pause, Play, Smartphone, Keyboard, Zap, Home, ChevronLeft, ChevronRight, Compass } from 'lucide-react';
+import {
+  CANVAS_HEIGHT,
+  CANVAS_WIDTH,
+  FIXED_DT,
+  GAME,
+  LIQUID_HEIGHT,
+  MAX_PHYSICS_STEPS,
+  TILE_CORNER_RADIUS,
+  TILE_SIZE,
+  WALL_THICKNESS,
+  GameWorld,
+  estimateFloorY,
+  type GameEvent,
+  type PlatformType,
+} from '../game';
 
-const CANVAS_WIDTH = 480;
-const CANVAS_HEIGHT = 640;
-const LIQUID_HEIGHT = 100;
-const LIQUID_SURFACE_Y = CANVAS_HEIGHT - LIQUID_HEIGHT;
-const TILE_SIZE = 32;
-const TILE_CORNER_RADIUS = 5;
-const GROUND_Y = LIQUID_SURFACE_Y - TILE_SIZE - 12;
-const FLOOR_HEIGHT = 120;
-const FLOOR_GAP = FLOOR_HEIGHT;
-const PLAYER_SIZE = 48;
-const TILE_COUNT_START = 5;
-const TILE_COUNT_MID = 4;
-const TILE_COUNT_LATE = 3;
-const TILE_COUNT_MID_FROM_FLOOR = 22;
-const TILE_COUNT_LATE_FROM_FLOOR = 48;
-const WALL_BOUNCE_MULT = 1.18;
-const SPEED_CAP = 16;
-const MAX_BASE_SPEED = 7;
-const ACCEL = 0.85;
-const FRICTION = 0.88;
-const SUPER_RUN_DECAY = 0.96;
-const ROCKET_MAX_SPEED = 11.5;
-const GRAVITY = 0.5;
-const BASE_JUMP = 10;
-const JUMP_BOOST_K = 0.5;
-const JUMP_SUPER_K = 0.05;
-const FLIP_DEG_PER_FRAME = 18;
-const FLIP_DEG_FAST = 32;
-const CRUMBLE_DURATION = 36;
-const NORMAL_TILE_MAX_LANDS = 3;
-const COMBO_GAUGE_MAX = 100;
-const COMBO_DRAIN = 0.4;
-const COMBO_LABEL_FRAMES = 60;
-const COMBO_GAIN_PER_FLOOR = 20;
-const COMBO_LOSS_SMALL_JUMP = 30;
+export type { PlatformType };
+
 const TILT_DEADZONE = 0.09;
 const TILT_FULL_GAMMA = 22;
-const LIVE_FLOOR_AHEAD = 28;
 
 export function getIsDesktopPlayfield() {
   if (typeof window === 'undefined') return false;
   const coarse = window.matchMedia('(pointer: coarse)').matches;
   return !coarse && window.innerWidth >= 1024;
-}
-
-function floorWorldY(floor: number) {
-  return GROUND_Y - floor * FLOOR_GAP;
-}
-
-function platformTileCount(floor: number) {
-  if (floor >= TILE_COUNT_LATE_FROM_FLOOR) return TILE_COUNT_LATE;
-  if (floor >= TILE_COUNT_MID_FROM_FLOOR) return TILE_COUNT_MID;
-  return TILE_COUNT_START;
 }
 
 interface IcyTowerCanvasProps {
@@ -104,8 +75,6 @@ interface ComboPopup {
   color?: string;
 }
 
-export type PlatformType = 'normal' | 'vanishing' | 'spring' | 'rocket';
-
 const TILE_SRC: Record<PlatformType, string> = {
   normal: '/tiles/normal.png',
   vanishing: '/tiles/vanishing.png',
@@ -121,129 +90,6 @@ function createTileImages() {
     images[type] = img;
   });
   return images;
-}
-
-interface ComboGauge {
-  value: number;
-  max: number;
-  comboCount: number;
-  labelText: string;
-  displayTimer: number;
-}
-
-interface Platform {
-  floor: number;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  type: PlatformType;
-  tiles: number;
-  isCracked?: boolean;
-  pulsePhase?: number;
-  landCount: number;
-  isCrumbling: boolean;
-  crumbleTimer: number;
-}
-
-function evaluateComboText(floors: number): string {
-  if (floors >= 10) return 'HYPER!';
-  if (floors >= 8) return 'SUPER!';
-  if (floors >= 6) return 'GREAT!';
-  if (floors >= 4) return 'SWEET!';
-  if (floors >= 2) return 'GOOD!';
-  return '';
-}
-
-function jumpImpulse(speedAbs: number) {
-  return BASE_JUMP + JUMP_BOOST_K * speedAbs + JUMP_SUPER_K * speedAbs * speedAbs;
-}
-
-function intervalOverlap(aX: number, aW: number, bX: number, bW: number) {
-  return Math.min(aX + aW, bX + bW) - Math.max(aX, bX);
-}
-
-function clampHorizontalOverlap(
-  x: number,
-  width: number,
-  prevX: number,
-  prevW: number,
-  playLeft: number,
-  maxX: number
-) {
-  x = Math.max(playLeft, Math.min(maxX, Math.floor(x)));
-  if (intervalOverlap(prevX, prevW, x, width) <= TILE_SIZE) return x;
-
-  const rightX = Math.max(playLeft, Math.min(maxX, prevX + prevW - TILE_SIZE));
-  const leftX = Math.max(playLeft, Math.min(maxX, prevX + TILE_SIZE - width));
-  const rightOverlap = intervalOverlap(prevX, prevW, rightX, width);
-  const leftOverlap = intervalOverlap(prevX, prevW, leftX, width);
-
-  if (rightOverlap <= TILE_SIZE && leftOverlap <= TILE_SIZE) {
-    return Math.abs(rightX - x) <= Math.abs(leftX - x) ? rightX : leftX;
-  }
-  if (rightOverlap <= TILE_SIZE) return rightX;
-  if (leftOverlap <= TILE_SIZE) return leftX;
-  return rightOverlap <= leftOverlap ? rightX : leftX;
-}
-
-function createFloorPlatform(floor: number, prev?: Platform | null): Platform {
-  const playLeft = 28;
-  const playRight = CANVAS_WIDTH - 28;
-  const tiles = platformTileCount(floor);
-  const width = tiles * TILE_SIZE;
-  const maxX = playRight - width;
-  const y = floorWorldY(floor);
-
-  let x: number;
-  if (floor <= 14) {
-    const band = Math.max(8, Math.floor((maxX - playLeft) * 0.38));
-    if (floor % 2 === 1) {
-      x = playLeft + Math.floor(Math.random() * band);
-    } else {
-      x = maxX - Math.floor(Math.random() * band);
-    }
-  } else {
-    x = Math.floor(playLeft + Math.random() * Math.max(8, maxX - playLeft));
-  }
-
-  if (prev && prev.floor > 0) {
-    x = clampHorizontalOverlap(x, width, prev.x, prev.width, playLeft, maxX);
-  }
-
-  let type: PlatformType = 'normal';
-  const rand = Math.random();
-  if (floor > 4 && rand < 0.038) {
-    type = 'rocket';
-  } else if (floor > 3 && rand >= 0.038 && rand < 0.18) {
-    type = 'spring';
-  } else if (floor > 5 && rand >= 0.18 && rand < 0.36) {
-    type = 'vanishing';
-  }
-
-  return {
-    floor,
-    x,
-    y,
-    width,
-    height: TILE_SIZE,
-    tiles,
-    type,
-    pulsePhase: Math.random() * Math.PI * 2,
-    landCount: 0,
-    isCrumbling: false,
-    crumbleTimer: CRUMBLE_DURATION,
-  };
-}
-
-function emptyComboGauge(): ComboGauge {
-  return {
-    value: 0,
-    max: COMBO_GAUGE_MAX,
-    comboCount: 0,
-    labelText: '',
-    displayTimer: 0,
-  };
 }
 
 export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
@@ -280,86 +126,30 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   const gameStateRef = useRef({
     isPlaying: false,
     isPaused: false,
-    score: 0,
-    currentFloor: 0,
-    maxFloorReached: 0,
-    combo: 0,
-    maxCombo: 0,
-    lastLandedFloor: 0,
-    lastLandTime: 0,
-    cameraY: 0,
-    targetCameraY: 0,
-    timeElapsed: 0,
-    rocketFlightTimer: 0,
-    comboGauge: emptyComboGauge(),
   });
+  const worldRef = useRef(new GameWorld(user?.avatar || 'guarana-original'));
+  const debugRef = useRef(
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === '1'
+  );
   const canvasSizeRef = useRef({ width: CANVAS_WIDTH, height: CANVAS_HEIGHT });
   const stageRef = useRef<HTMLDivElement | null>(null);
 
-  // Player physics ref (avatar head)
-  const playerRef = useRef({
-    x: 220,
-    y: GROUND_Y - PLAYER_SIZE,
-    width: PLAYER_SIZE,
-    height: PLAYER_SIZE,
-    vx: 0,
-    vy: 0,
-    isGrounded: true,
-    facingRight: true,
-    isRocketFlying: false,
-    rotation: 0,
-    isFlipping: false,
-    flipRate: FLIP_DEG_PER_FRAME,
-    glowTier: 0,
-    startJumpY: GROUND_Y - PLAYER_SIZE,
-    avatar: user?.avatar || 'guarana-original',
-  });
-
-  // Update avatar ref if user profile updates
   useEffect(() => {
     if (user?.avatar) {
-      playerRef.current.avatar = user.avatar;
+      worldRef.current.setAvatar(user.avatar);
     }
   }, [user]);
 
-  const platformsRef = useRef<Platform[]>([]);
   const particlesRef = useRef<Particle[]>([]);
   const comboPopupsRef = useRef<ComboPopup[]>([]);
   const toxicBubblesRef = useRef<ToxicBubble[]>([]);
   const keysRef = useRef<Record<string, boolean>>({});
   const tileImagesRef = useRef<Record<PlatformType, HTMLImageElement> | null>(null);
-  const nextFloorRef = useRef(1);
   if (!tileImagesRef.current && typeof Image !== 'undefined') {
     tileImagesRef.current = createTileImages();
   }
 
-  const initPlatforms = useCallback(() => {
-    const playLeft = 28;
-    const playRight = CANVAS_WIDTH - 28;
-    const groundTiles = Math.max(5, Math.floor((playRight - playLeft) / TILE_SIZE));
-    const groundWidth = groundTiles * TILE_SIZE;
-    const plats: Platform[] = [
-      {
-        floor: 0,
-        x: Math.floor((CANVAS_WIDTH - groundWidth) / 2),
-        y: GROUND_Y,
-        width: groundWidth,
-        height: TILE_SIZE,
-        tiles: groundTiles,
-        type: 'normal',
-        pulsePhase: 0,
-        landCount: 0,
-        isCrumbling: false,
-        crumbleTimer: -1,
-      },
-    ];
-
-    for (let f = 1; f <= LIVE_FLOOR_AHEAD; f++) {
-      plats.push(createFloorPlatform(f, plats[plats.length - 1]));
-    }
-    nextFloorRef.current = LIVE_FLOOR_AHEAD + 1;
-    platformsRef.current = plats;
-
+  const initBubbles = () => {
     const bubbles: ToxicBubble[] = [];
     for (let i = 0; i < 14; i++) {
       bubbles.push({
@@ -371,7 +161,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       });
     }
     toxicBubblesRef.current = bubbles;
-  }, []);
+  };
 
   // Spawn particles
   const addParticles = (
@@ -424,46 +214,15 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
   // Start game
   const startGame = () => {
-    initPlatforms();
+    initBubbles();
     particlesRef.current = [];
     comboPopupsRef.current = [];
-
-    gameStateRef.current = {
-      isPlaying: true,
-      isPaused: false,
-      score: 0,
-      currentFloor: 0,
-      maxFloorReached: 0,
-      combo: 0,
-      maxCombo: 0,
-      lastLandedFloor: 0,
-      lastLandTime: 0,
-      cameraY: 0,
-      targetCameraY: 0,
-      timeElapsed: 0,
-      rocketFlightTimer: 0,
-      comboGauge: emptyComboGauge(),
-    };
-
-    const desktopStart = isDesktopRef.current;
-    playerRef.current = {
-      x: 220,
-      y: GROUND_Y - PLAYER_SIZE,
-      width: PLAYER_SIZE,
-      height: PLAYER_SIZE,
-      vx: 0,
-      vy: desktopStart ? 0 : -jumpImpulse(0),
-      isGrounded: desktopStart,
-      facingRight: true,
-      isRocketFlying: false,
-      rotation: 0,
-      isFlipping: false,
-      flipRate: FLIP_DEG_PER_FRAME,
-      glowTier: 0,
-      startJumpY: GROUND_Y - PLAYER_SIZE,
+    worldRef.current.reset({
       avatar: user?.avatar || 'guarana-original',
-    };
-
+      desktopStart: isDesktopRef.current,
+    });
+    gameStateRef.current.isPlaying = true;
+    gameStateRef.current.isPaused = false;
     setIsPlaying(true);
     setIsPaused(false);
     setCurrentScore(0);
@@ -613,6 +372,10 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       if (e.code === 'KeyR' && !gameStateRef.current.isPlaying) {
         startGame();
       }
+
+      if (e.code === 'KeyF') {
+        debugRef.current = !debugRef.current;
+      }
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
@@ -639,313 +402,122 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     let lastTime = performance.now();
     let lastHudMs = 0;
     let physicsAccumulator = 0;
-    // Match the published arcade: physics is authored per 60 FPS frame.
-    const FIXED_DT = 1 / 60;
-    const MAX_PHYSICS_STEPS = 5;
+
+    const handleGameEvent = (event: GameEvent, world: GameWorld) => {
+      const player = world.player;
+      switch (event.type) {
+        case 'jump': {
+          if (event.superJump) {
+            sound.playSuperJump(event.comboCount);
+            if (event.withParticles) {
+              addParticles(player.x + player.width / 2, player.y + player.height, '#facc15', 14);
+            }
+          } else {
+            sound.playJump(Math.min(1, event.speedAbs / GAME.PLAYER.maxSpeed));
+            if (event.withParticles) {
+              addParticles(player.x + player.width / 2, player.y + player.height, '#84cc16', 7);
+            }
+          }
+          break;
+        }
+        case 'wallHit': {
+          sound.playWallBounce();
+          addParticles(event.x, event.y, '#facc15', 8);
+          world.noteComboLabel(`${event.label} x${event.comboCount}`);
+          triggerComboPopup(
+            `${event.label} +${event.scoreAdded}`,
+            event.scoreAdded,
+            player.x,
+            player.y - world.cameraY
+          );
+          if (event.comboCount >= 2) {
+            sound.playCombo(event.comboCount);
+          }
+          break;
+        }
+        case 'rocket': {
+          sound.playRocketLaunch();
+          addParticles(event.x, event.y, '#06b6d4', 8, true);
+          addParticles(event.x, event.y, '#ec4899', 6, true);
+          addParticles(event.x, event.y, '#fbbf24', 6, true);
+          triggerComboPopup('NITRO! +2000', 2000, player.x, player.y - world.cameraY, '#06b6d4');
+          break;
+        }
+        case 'spring': {
+          sound.playSuperJump(3);
+          addParticles(event.x, event.y, '#f59e0b', 16);
+          triggerComboPopup('SUPER JUMP!', 300, player.x, player.y - world.cameraY, '#eab308');
+          break;
+        }
+        case 'vanish': {
+          sound.playPlatformBreak();
+          addParticles(event.x, event.y, '#ef4444', 12, false, true);
+          addParticles(event.x - event.width * 0.25, event.y, '#f97316', 8, false, true);
+          addParticles(event.x + event.width * 0.25, event.y, '#7f1d1d', 8, false, true);
+          break;
+        }
+        case 'crumble':
+          addParticles(event.x, event.y, '#ef4444', 10, false, true);
+          break;
+        case 'platformBreak':
+          sound.playPlatformBreak();
+          break;
+        case 'death':
+          gameStateRef.current.isPlaying = false;
+          setIsPlaying(false);
+          sound.playGameOver();
+          onGameOver(world.score, world.maxFloorReached, world.maxCombo);
+          break;
+        default:
+          break;
+      }
+    };
 
     const loop = (time: number) => {
       const frameDt = Math.min((time - lastTime) / 1000, 0.1);
       lastTime = time;
 
-      const state = gameStateRef.current;
-      const player = playerRef.current;
+      const flow = gameStateRef.current;
+      const world = worldRef.current;
       const canvasWidth = canvasSizeRef.current.width;
       const canvasHeight = canvasSizeRef.current.height;
-      const gauge = state.comboGauge;
 
-      if (state.isPlaying && !state.isPaused) {
+      if (flow.isPlaying && !flow.isPaused) {
         physicsAccumulator += frameDt;
       } else {
         physicsAccumulator = 0;
       }
 
-      // Physics stays locked at 60 Hz so FPS never changes jump height or tunneling.
       let physicsSteps = 0;
       while (
-        state.isPlaying &&
-        !state.isPaused &&
+        flow.isPlaying &&
+        !flow.isPaused &&
         physicsAccumulator >= FIXED_DT &&
         physicsSteps < MAX_PHYSICS_STEPS
       ) {
-        const dt = FIXED_DT;
         physicsAccumulator -= FIXED_DT;
         physicsSteps += 1;
 
-        state.timeElapsed += dt;
+        const events = world.step(
+          {
+            left: keysRef.current['ArrowLeft'] || keysRef.current['KeyA'] || touchLeftRef.current,
+            right: keysRef.current['ArrowRight'] || keysRef.current['KeyD'] || touchRightRef.current,
+            tilt: tiltEnabledRef.current ? tiltAngleRef.current : 0,
+            tiltEnabled: tiltEnabledRef.current,
+          },
+          FIXED_DT,
+          { width: canvasWidth, height: canvasHeight }
+        );
 
-        const left = keysRef.current['ArrowLeft'] || keysRef.current['KeyA'] || touchLeftRef.current;
-        const right = keysRef.current['ArrowRight'] || keysRef.current['KeyD'] || touchRightRef.current;
-        const tiltVal = tiltEnabledRef.current ? tiltAngleRef.current : 0;
-        const pushingLeft = left || tiltVal < -TILT_DEADZONE;
-        const pushingRight = right || tiltVal > TILT_DEADZONE;
-        const tiltMag = Math.abs(tiltVal);
-        const speedCap = player.isRocketFlying ? Math.max(ROCKET_MAX_SPEED, SPEED_CAP) : SPEED_CAP;
-
-        const applyRunAccel = (dir: -1 | 1, amount: number) => {
-          if (dir < 0 && player.vx > -MAX_BASE_SPEED) {
-            player.vx -= amount;
-          } else if (dir > 0 && player.vx < MAX_BASE_SPEED) {
-            player.vx += amount;
-          }
-        };
-
-        if (tiltMag > TILT_DEADZONE) {
-          const smoothTilt = Math.sign(tiltVal) * Math.pow(tiltMag, 1.12);
-          applyRunAccel(smoothTilt < 0 ? -1 : 1, Math.abs(smoothTilt) * ACCEL);
-          player.facingRight = tiltVal > 0;
-        } else if (pushingLeft) {
-          applyRunAccel(-1, ACCEL);
-          player.facingRight = false;
-        } else if (pushingRight) {
-          applyRunAccel(1, ACCEL);
-          player.facingRight = true;
-        } else {
-          player.vx *= player.isRocketFlying ? 0.965 : FRICTION;
-          if (Math.abs(player.vx) > MAX_BASE_SPEED) {
-            player.vx *= SUPER_RUN_DECAY;
-          }
+        for (const event of events) {
+          handleGameEvent(event, world);
         }
 
-        if (Math.abs(player.vx) > speedCap) {
-          player.vx = Math.sign(player.vx) * speedCap;
-        }
-
-        const applySpeedJump = (withParticles: boolean) => {
-          const speedAbs = Math.abs(player.vx);
-          player.vy = -jumpImpulse(speedAbs);
-          player.isGrounded = false;
-          player.startJumpY = player.y;
-
-          const predictedFloors = Math.floor((player.vy * player.vy) / (2 * GRAVITY) / FLOOR_HEIGHT);
-          if (predictedFloors >= 4) {
-            player.isFlipping = true;
-            player.flipRate = predictedFloors >= 8 ? FLIP_DEG_FAST : FLIP_DEG_PER_FRAME;
-            player.glowTier = predictedFloors >= 8 ? 2 : 1;
-            sound.playSuperJump(gauge.comboCount);
-            if (withParticles) {
-              addParticles(player.x + player.width / 2, player.y + player.height, '#facc15', 14);
-            }
-          } else {
-            player.isFlipping = false;
-            player.rotation = 0;
-            player.flipRate = FLIP_DEG_PER_FRAME;
-            player.glowTier = 0;
-            sound.playJump(Math.min(1, speedAbs / MAX_BASE_SPEED));
-            if (withParticles) {
-              addParticles(player.x + player.width / 2, player.y + player.height, '#84cc16', 7);
-            }
-          }
-        };
-
-        if (state.rocketFlightTimer > 0) {
-          state.rocketFlightTimer -= dt;
-          player.isRocketFlying = true;
-          player.vy = -20.5;
-          player.isGrounded = false;
-          player.isFlipping = true;
-
-          addParticles(player.x + 8, player.y + player.height, '#06b6d4', 2, true);
-          addParticles(player.x + player.width - 8, player.y + player.height, '#f43f5e', 2, true);
-          addParticles(player.x + player.width / 2, player.y + player.height + 4, '#fbbf24', 2, true);
-        } else {
-          player.isRocketFlying = false;
-          player.vy += GRAVITY;
-        }
-
-        if (player.isFlipping) {
-          player.rotation += player.flipRate || FLIP_DEG_PER_FRAME;
-          if (player.rotation >= 360) player.rotation -= 360;
-        } else {
-          player.rotation = 0;
-        }
-
-        if (gauge.value > 0) {
-          gauge.value = Math.max(0, gauge.value - COMBO_DRAIN);
-          if (gauge.value === 0) {
-            gauge.comboCount = 0;
-            state.combo = 0;
-          }
-        }
-        if (gauge.displayTimer > 0) {
-          gauge.displayTimer -= 1;
-        }
-
-        const prevFeet = player.y + player.height;
-        player.x += player.vx;
-        player.y += player.vy;
-        const playerFeet = player.y + player.height;
-
-        const leftWall = 18;
-        const rightWall = canvasWidth - 18 - player.width;
-        const hitLeftWall = player.x < leftWall && player.vx < 0;
-        const hitRightWall = player.x > rightWall && player.vx > 0;
-
-        if (hitLeftWall || hitRightWall) {
-          const hitLeft = hitLeftWall;
-          const incomingSpeed = Math.abs(player.vx);
-          player.x = hitLeft ? leftWall : rightWall;
-
-          if (incomingSpeed > 2) {
-            sound.playWallBounce();
-            addParticles(
-              hitLeft ? leftWall : rightWall + player.width,
-              player.y + player.height / 2,
-              '#facc15',
-              8
-            );
-          }
-
-          const bounced = Math.min(SPEED_CAP, incomingSpeed * WALL_BOUNCE_MULT);
-          player.vx = hitLeft ? bounced : -bounced;
-          player.facingRight = hitLeft;
-        } else if (player.x < leftWall) {
-          player.x = leftWall;
-        } else if (player.x > rightWall) {
-          player.x = rightWall;
-        }
-
-        player.isGrounded = false;
-        if (player.vy > 0 && state.rocketFlightTimer <= 0) {
-          for (const plat of platformsRef.current) {
-            if (plat.isCracked || plat.isCrumbling) continue;
-
-            if (
-              player.x + player.width > plat.x &&
-              player.x < plat.x + plat.width &&
-              playerFeet >= plat.y &&
-              prevFeet <= plat.y + plat.height + Math.max(player.vy, 1)
-            ) {
-              player.y = plat.y - player.height;
-              player.isGrounded = true;
-              player.isFlipping = false;
-              player.rotation = 0;
-              player.glowTier = 0;
-
-              const floorsJumped = Math.max(
-                0,
-                Math.floor((player.startJumpY - player.y) / FLOOR_HEIGHT)
-              );
-
-              if (plat.type === 'normal' && plat.floor !== 0) {
-                plat.landCount += 1;
-                if (plat.landCount >= NORMAL_TILE_MAX_LANDS && !plat.isCrumbling) {
-                  sound.playPlatformBreak();
-                  for (const below of platformsRef.current) {
-                    if (below.floor <= plat.floor && !below.isCrumbling) {
-                      below.isCrumbling = true;
-                      below.crumbleTimer = CRUMBLE_DURATION;
-                    }
-                  }
-                }
-              }
-
-              if (floorsJumped >= 2) {
-                gauge.comboCount += floorsJumped;
-                gauge.value = Math.min(gauge.max, gauge.value + floorsJumped * COMBO_GAIN_PER_FLOOR);
-                gauge.labelText = evaluateComboText(floorsJumped);
-                gauge.displayTimer = COMBO_LABEL_FRAMES;
-                state.combo = gauge.comboCount;
-                if (gauge.comboCount > state.maxCombo) {
-                  state.maxCombo = gauge.comboCount;
-                }
-                const bonusPoints = floorsJumped * 150 * gauge.comboCount;
-                state.score += bonusPoints;
-                triggerComboPopup(
-                  `${gauge.labelText} +${bonusPoints}`,
-                  bonusPoints,
-                  player.x,
-                  player.y - state.cameraY
-                );
-                sound.playCombo(floorsJumped);
-              } else if (floorsJumped <= 1) {
-                gauge.value = Math.max(0, gauge.value - COMBO_LOSS_SMALL_JUMP);
-                if (gauge.value === 0) {
-                  gauge.comboCount = 0;
-                  state.combo = 0;
-                }
-                if (plat.floor > state.lastLandedFloor) {
-                  state.score += 10;
-                }
-              }
-
-              state.lastLandTime = state.timeElapsed;
-              state.lastLandedFloor = plat.floor;
-              if (plat.floor > state.maxFloorReached) {
-                state.maxFloorReached = plat.floor;
-                state.currentFloor = plat.floor;
-              }
-
-              if (plat.type === 'rocket') {
-                sound.playRocketLaunch();
-                state.score += 2000;
-                state.rocketFlightTimer = 1.35;
-                player.vy = -23.5;
-                player.isGrounded = false;
-                player.isFlipping = true;
-                player.flipRate = FLIP_DEG_FAST;
-                player.glowTier = 2;
-                player.startJumpY = player.y;
-                addParticles(plat.x + plat.width / 2, plat.y, '#06b6d4', 8, true);
-                addParticles(plat.x + plat.width / 2, plat.y, '#ec4899', 6, true);
-                addParticles(plat.x + plat.width / 2, plat.y, '#fbbf24', 6, true);
-                triggerComboPopup('NITRO! +2000', 2000, player.x, player.y - state.cameraY, '#06b6d4');
-              } else if (plat.type === 'spring') {
-                player.vy = -17.8;
-                player.isGrounded = false;
-                player.isFlipping = true;
-                player.flipRate = FLIP_DEG_PER_FRAME;
-                player.glowTier = 1;
-                player.startJumpY = player.y;
-                sound.playSuperJump(3);
-                addParticles(player.x + player.width / 2, plat.y, '#f59e0b', 16);
-                triggerComboPopup('SUPER JUMP!', 300, player.x, player.y - state.cameraY, '#eab308');
-              } else if (plat.type === 'vanishing') {
-                plat.isCracked = true;
-                sound.playPlatformBreak();
-                addParticles(plat.x + plat.width / 2, playerFeet, '#ef4444', 12, false, true);
-                addParticles(plat.x + plat.width * 0.25, playerFeet, '#f97316', 8, false, true);
-                addParticles(plat.x + plat.width * 0.75, playerFeet, '#7f1d1d', 8, false, true);
-                applySpeedJump(false);
-              } else {
-                applySpeedJump(true);
-              }
-
-              break;
-            }
-          }
-        }
-
-        const playerFloorEst = Math.max(0, Math.round((GROUND_Y - player.y) / FLOOR_GAP));
-        while (nextFloorRef.current <= playerFloorEst + LIVE_FLOOR_AHEAD) {
-          const prevPlat = platformsRef.current.find((p) => p.floor === nextFloorRef.current - 1) ?? null;
-          platformsRef.current.push(createFloorPlatform(nextFloorRef.current, prevPlat));
-          nextFloorRef.current += 1;
-        }
-
-        const cullY = state.cameraY + canvasHeight + 50;
-        platformsRef.current = platformsRef.current.filter((plat) => {
-          if (plat.isCracked) return false;
-          if (plat.isCrumbling) {
-            plat.crumbleTimer -= 1;
-            if (plat.crumbleTimer <= 0) {
-              addParticles(plat.x + plat.width / 2, plat.y, '#ef4444', 10, false, true);
-              return false;
-            }
-          }
-          return plat.y < cullY;
-        });
-
-        const targetCamY = Math.min(0, player.y - canvasHeight * 0.42);
-        if (targetCamY < state.cameraY) {
-          state.cameraY += (targetCamY - state.cameraY) * 0.16;
-        }
-
-        const liquidTopWorld = state.cameraY + canvasHeight - LIQUID_HEIGHT;
-        if (player.y + player.height * 0.45 > liquidTopWorld) {
-          state.isPlaying = false;
-          setIsPlaying(false);
-          sound.playGameOver();
-          onGameOver(state.score, state.maxFloorReached, state.maxCombo);
+        if (world.player.isRocketFlying) {
+          const p = world.player;
+          addParticles(p.x + 8, p.y + p.height, '#06b6d4', 2, true);
+          addParticles(p.x + p.width - 8, p.y + p.height, '#f43f5e', 2, true);
+          addParticles(p.x + p.width / 2, p.y + p.height + 4, '#fbbf24', 2, true);
         }
       }
       if (physicsSteps >= MAX_PHYSICS_STEPS) {
@@ -954,11 +526,13 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
       if (physicsSteps > 0 && time - lastHudMs > 80) {
         lastHudMs = time;
-        setCurrentScore(Math.round(state.score));
-        setCurrentFloor(state.maxFloorReached);
+        setCurrentScore(Math.round(world.score));
+        setCurrentFloor(world.maxFloorReached);
       }
 
       const visualScale = Math.min(frameDt * 60, 2.5);
+      const player = world.player;
+      const state = world;
 
       // 2. RENDER CANVAS GRAPHICS
       ctx.clearRect(0, 0, canvasWidth, canvasHeight);
@@ -976,8 +550,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       ctx.lineWidth = 1;
       for (let gy = 0; gy < canvasHeight; gy += 30) {
         ctx.beginPath();
-        ctx.moveTo(18, gy);
-        ctx.lineTo(canvasWidth - 18, gy);
+        ctx.moveTo(WALL_THICKNESS, gy);
+        ctx.lineTo(canvasWidth - WALL_THICKNESS, gy);
         ctx.stroke();
       }
 
@@ -1002,7 +576,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
       // TARGET RECORD MARKERS (Clean typography, no emojis)
       if (user && user.maxFloor > 0) {
-        const pbY = floorWorldY(user.maxFloor);
+        const pbY = estimateFloorY(user.maxFloor);
         ctx.strokeStyle = '#4ade80';
         ctx.lineWidth = 1.5;
         ctx.setLineDash([8, 4]);
@@ -1019,7 +593,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
       if (globalTopScore > 0) {
         const topFloorApprox = Math.round(globalTopScore / 170);
-        const topY = floorWorldY(topFloorApprox);
+        const topY = estimateFloorY(topFloorApprox);
         ctx.strokeStyle = '#facc15';
         ctx.lineWidth = 1.5;
         ctx.setLineDash([6, 4]);
@@ -1036,7 +610,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
       // DRAW PLATFORMS as whole tile sprites
       const tileImages = tileImagesRef.current;
-      for (const plat of platformsRef.current) {
+      for (const plat of world.platforms) {
         if (plat.isCracked) continue;
         if (plat.y < state.cameraY - TILE_SIZE || plat.y > state.cameraY + canvasHeight + TILE_SIZE) continue;
 
@@ -1121,7 +695,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       }
 
       // DRAW GUARANA OWL AVATAR HEAD ONLY
-      const p = playerRef.current;
+      const p = player;
       const charAvatar = p.avatar || 'guarana-original';
       const avatarImg = getAvatarImage(charAvatar);
 
@@ -1137,7 +711,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       } else if (p.glowTier >= 2) {
         ctx.shadowColor = '#f43f5e';
         ctx.shadowBlur = 20;
-      } else if (p.glowTier >= 1 || Math.abs(p.vx) > MAX_BASE_SPEED) {
+      } else if (p.glowTier >= 1 || Math.abs(p.vx) > GAME.PLAYER.maxSpeed) {
         ctx.shadowColor = '#facc15';
         ctx.shadowBlur = 16;
       } else if (p.isFlipping) {
@@ -1269,7 +843,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       }
 
       // PAUSE OVERLAY
-      if (state.isPaused) {
+      if (flow.isPaused) {
         ctx.fillStyle = 'rgba(5, 5, 5, 0.85)';
         ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
@@ -1280,6 +854,29 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         ctx.font = 'bold 13px sans-serif';
         ctx.fillStyle = '#a1a1aa';
         ctx.fillText('[P] NASTAVI', canvasWidth / 2, canvasHeight / 2 + 15);
+      }
+
+      if (debugRef.current) {
+        const info = world.getDebugInfo();
+        const lines = [
+          `vx ${info.velocityX.toFixed(1)} (${(info.velocityX / 60).toFixed(2)} f)`,
+          `vy ${info.velocityY.toFixed(1)} (${(info.velocityY / 60).toFixed(2)} f)`,
+          `grounded ${info.grounded ? 'yes' : 'no'}`,
+          `combo ${info.combo}  timer ${info.comboTimer.toFixed(2)}s`,
+          `platform ${info.currentPlatform ?? '-'}`,
+          `cameraY ${info.cameraY.toFixed(1)}`,
+          `platforms ${info.activePlatforms}`,
+        ];
+        ctx.save();
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+        ctx.fillRect(22, 44, 220, 128);
+        ctx.fillStyle = '#a3e635';
+        ctx.font = '11px monospace';
+        ctx.textAlign = 'left';
+        lines.forEach((line, i) => {
+          ctx.fillText(line, 30, 64 + i * 16);
+        });
+        ctx.restore();
       }
 
       animationFrameId = requestAnimationFrame(loop);
