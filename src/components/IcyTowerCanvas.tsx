@@ -159,7 +159,35 @@ function jumpImpulse(speedAbs: number) {
   return BASE_JUMP + JUMP_BOOST_K * speedAbs + JUMP_SUPER_K * speedAbs * speedAbs;
 }
 
-function createFloorPlatform(floor: number): Platform {
+function intervalOverlap(aX: number, aW: number, bX: number, bW: number) {
+  return Math.min(aX + aW, bX + bW) - Math.max(aX, bX);
+}
+
+function clampHorizontalOverlap(
+  x: number,
+  width: number,
+  prevX: number,
+  prevW: number,
+  playLeft: number,
+  maxX: number
+) {
+  x = Math.max(playLeft, Math.min(maxX, Math.floor(x)));
+  if (intervalOverlap(prevX, prevW, x, width) <= TILE_SIZE) return x;
+
+  const rightX = Math.max(playLeft, Math.min(maxX, prevX + prevW - TILE_SIZE));
+  const leftX = Math.max(playLeft, Math.min(maxX, prevX + TILE_SIZE - width));
+  const rightOverlap = intervalOverlap(prevX, prevW, rightX, width);
+  const leftOverlap = intervalOverlap(prevX, prevW, leftX, width);
+
+  if (rightOverlap <= TILE_SIZE && leftOverlap <= TILE_SIZE) {
+    return Math.abs(rightX - x) <= Math.abs(leftX - x) ? rightX : leftX;
+  }
+  if (rightOverlap <= TILE_SIZE) return rightX;
+  if (leftOverlap <= TILE_SIZE) return leftX;
+  return rightOverlap <= leftOverlap ? rightX : leftX;
+}
+
+function createFloorPlatform(floor: number, prev?: Platform | null): Platform {
   const playLeft = 28;
   const playRight = CANVAS_WIDTH - 28;
   const tiles = platformTileCount(floor);
@@ -177,6 +205,10 @@ function createFloorPlatform(floor: number): Platform {
     }
   } else {
     x = Math.floor(playLeft + Math.random() * Math.max(8, maxX - playLeft));
+  }
+
+  if (prev && prev.floor > 0) {
+    x = clampHorizontalOverlap(x, width, prev.x, prev.width, playLeft, maxX);
   }
 
   let type: PlatformType = 'normal';
@@ -323,7 +355,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     ];
 
     for (let f = 1; f <= LIVE_FLOOR_AHEAD; f++) {
-      plats.push(createFloorPlatform(f));
+      plats.push(createFloorPlatform(f, plats[plats.length - 1]));
     }
     nextFloorRef.current = LIVE_FLOOR_AHEAD + 1;
     platformsRef.current = plats;
@@ -885,7 +917,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
         const playerFloorEst = Math.max(0, Math.round((GROUND_Y - player.y) / FLOOR_GAP));
         while (nextFloorRef.current <= playerFloorEst + LIVE_FLOOR_AHEAD) {
-          platformsRef.current.push(createFloorPlatform(nextFloorRef.current));
+          const prevPlat = platformsRef.current.find((p) => p.floor === nextFloorRef.current - 1) ?? null;
+          platformsRef.current.push(createFloorPlatform(nextFloorRef.current, prevPlat));
           nextFloorRef.current += 1;
         }
 

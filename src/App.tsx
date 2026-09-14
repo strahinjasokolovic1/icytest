@@ -3,13 +3,10 @@ import { AuthModal } from './components/AuthModal';
 import { IcyTowerCanvas } from './components/IcyTowerCanvas';
 import { Leaderboard } from './components/Leaderboard';
 import { UserProfileCard } from './components/UserProfileCard';
-import { ControlsGuide } from './components/ControlsGuide';
 import { GameOverModal } from './components/GameOverModal';
-import { GuaranaAvatar } from './components/GuaranaAvatar';
 import { User } from './types';
 import { fetchLeaderboard, fetchUserByCode } from './lib/gameClient';
 import { hasSupabaseConfig } from './lib/supabaseClient';
-import { Zap, Play, Trophy, Layers, Sparkles } from 'lucide-react';
 
 const DEV_GUEST: User = {
   id: 'dev-guest',
@@ -188,28 +185,10 @@ export default function App() {
     >
       {/* Header (Hidden while in dedicated game mode) */}
       {!isGameActive && (
-        <header className="border-b-2 border-lime-500/40 bg-zinc-950/95 backdrop-blur-md sticky top-0 z-30 shadow-[0_4px_25px_rgba(0,0,0,0.8)]">
+        <header className="border-b-2 border-lime-500/40 bg-zinc-950/95 backdrop-blur-md sticky top-0 z-30">
           <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
-            <div className="flex items-center space-x-3">
-              <div className="w-9 h-9 rounded-2xl bg-zinc-900 border-2 border-lime-400/80 flex items-center justify-center p-0.5 shadow-[0_0_15px_rgba(34,197,94,0.3)]">
-                <GuaranaAvatar avatarId="guarana-original" size={28} />
-              </div>
-              <div className="flex items-baseline space-x-2">
-                <span className="text-xl sm:text-2xl font-black italic tracking-tighter text-white">
-                  GUARANA <span className="text-lime-400">NO SLEEP</span> CLIMB
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-center space-x-3">
-              <div className="text-right hidden sm:block">
-                <div className="text-[9px] uppercase text-zinc-400 font-black">KOD</div>
-                <div className="text-xs font-mono font-black text-lime-400">{user.userCode}</div>
-              </div>
-              <div className="w-9 h-9 rounded-2xl bg-zinc-900 border-2 border-lime-400 p-0.5 flex items-center justify-center shadow-md">
-                <GuaranaAvatar avatarId={user.avatar} size={28} />
-              </div>
-            </div>
+            <img src="/branding/fonis.png" alt="FONIS" className="h-8 sm:h-10 w-auto object-contain" />
+            <img src="/branding/s2s.png" alt="S2S" className="h-10 sm:h-12 w-auto object-contain" />
           </div>
         </header>
       )}
@@ -222,19 +201,6 @@ export default function App() {
             : 'max-w-7xl mx-auto px-4 pt-6 space-y-5'
         }`}
       >
-        {/* Logged in User Profile Banner (Hidden while playing) */}
-        {!isGameActive && (
-          <UserProfileCard
-            user={user}
-            rank={userRank}
-            onLogout={handleLogout}
-            onUserUpdated={(updatedUser) => {
-              setUser(updatedUser);
-              fetchGlobalTop();
-            }}
-          />
-        )}
-
         {/* Game Active Mode: Dedicated Game Screen */}
         {isGameActive ? (
           <div className="w-full flex-1 min-h-0 flex flex-col items-stretch animate-fade-in">
@@ -253,67 +219,16 @@ export default function App() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             {/* Left Column: Start Game Hero Launcher */}
             <div className="lg:col-span-7 flex flex-col">
-              <div className="bg-zinc-950/90 border-2 border-lime-500/40 rounded-3xl p-6 sm:p-8 shadow-[0_0_40px_rgba(34,197,94,0.15)] backdrop-blur-md flex flex-col items-center justify-between text-center relative overflow-hidden h-full min-h-[480px]">
-                {/* Background ambient lighting */}
-                <div className="absolute -top-16 left-1/2 -translate-x-1/2 w-64 h-64 bg-lime-500/15 rounded-full blur-3xl pointer-events-none" />
-                <div className="absolute -bottom-16 right-0 w-48 h-48 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-
-                {/* Character preview */}
-                <div className="relative pt-2">
-                  <div className="relative cursor-pointer transition-transform hover:scale-105 active:scale-95">
-                    <GuaranaAvatar avatarId={user?.avatar || 'guarana-original'} size={96} showGlow />
-                  </div>
-                  <div className="mt-3">
-                    <span className="text-[11px] font-black uppercase tracking-widest text-lime-400 bg-lime-500/10 border border-lime-500/30 px-3 py-1 rounded-full inline-flex items-center gap-1">
-                      <Sparkles className="w-3 h-3" /> NO SLEEP CLIMBER
-                    </span>
-                  </div>
-                </div>
-
-                {/* Title and user stats */}
-                <div className="my-6 space-y-3 w-full max-w-sm">
-                  <h2 className="text-2xl sm:text-3xl font-black italic tracking-tight text-white">
-                    SPREMAN ZA <span className="text-lime-400">NO SLEEP</span> SKOK?
-                  </h2>
-
-                  {user && (
-                    <div className="bg-black/70 border border-zinc-800 rounded-2xl p-3.5 grid grid-cols-2 gap-2 shadow-inner">
-                      <div className="text-left pl-2">
-                        <span className="text-[10px] text-zinc-500 uppercase font-black flex items-center gap-1">
-                          <Trophy className="w-3 h-3 text-lime-400" /> REKORD
-                        </span>
-                        <span className="text-lg font-black text-lime-400 font-mono">
-                          {user.highScore.toLocaleString()}
-                        </span>
-                      </div>
-                      <div className="text-right pr-2">
-                        <span className="text-[10px] text-zinc-500 uppercase font-black flex items-center justify-end gap-1">
-                          <Layers className="w-3 h-3 text-yellow-400" /> NAJVIŠI SPRAT
-                        </span>
-                        <span className="text-lg font-black text-yellow-400 font-mono">
-                          L{user.maxFloor}
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Big Instant Play Action Button */}
-                <div className="w-full max-w-sm space-y-3 pb-2">
-                  <button
-                    onClick={handleStartClimb}
-                    className="w-full bg-gradient-to-r from-lime-500 via-emerald-400 to-lime-400 hover:from-lime-400 hover:to-emerald-300 text-black font-black py-4 px-8 rounded-2xl shadow-[0_0_35px_rgba(34,197,94,0.45)] transition-all transform hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center space-x-3 text-lg uppercase tracking-wider group"
-                  >
-                    <Play className="w-6 h-6 fill-current transition-transform group-hover:scale-110" />
-                    <span>ZAPOČNI IGRU</span>
-                  </button>
-
-                  <div className="text-[11px] text-zinc-400 font-medium flex items-center justify-center gap-1.5">
-                    <Zap className="w-3.5 h-3.5 text-yellow-400 fill-yellow-400" />
-                    <span>Nitro tile = mega skok i +2000!</span>
-                  </div>
-                </div>
-              </div>
+              <UserProfileCard
+                user={user}
+                rank={userRank}
+                onLogout={handleLogout}
+                onPlay={handleStartClimb}
+                onUserUpdated={(updatedUser) => {
+                  setUser(updatedUser);
+                  fetchGlobalTop();
+                }}
+              />
             </div>
 
             {/* Right Column: Leaderboard */}
@@ -323,8 +238,6 @@ export default function App() {
           </div>
         )}
 
-        {/* Platform Types & Controls Guide (Hidden while playing) */}
-        {!isGameActive && <ControlsGuide />}
       </main>
 
       {/* Game Over Modal (With Menu and Repeat buttons) */}
