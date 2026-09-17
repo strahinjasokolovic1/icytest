@@ -60,7 +60,9 @@ function createPlayer(avatar: string, desktopStart: boolean): PlayerState {
     avatar,
     touchingWall: false,
     lastWallSide: null,
+    lastBounceSide: null,
     wallHitCooldown: 0,
+    wallPinned: false,
   };
 }
 
@@ -124,7 +126,18 @@ export class GameWorld {
     updateFlip(this.player, dt);
     integratePlayer(this.player, dt);
 
-    this.score += resolveWallCollision(this.player, this.combo, view, dt, this.queue.events);
+    if (this.rocketFlightTimer > 0) {
+      this.player.wallPinned = false;
+    }
+
+    this.score += resolveWallCollision(
+      this.player,
+      this.combo,
+      view,
+      dt,
+      input,
+      this.queue.events
+    );
     if (this.combo.best > this.maxCombo) this.maxCombo = this.combo.best;
 
     const landed = resolvePlatformLandings(
@@ -218,6 +231,7 @@ export class GameWorld {
       this.player.glowTier = 2;
       this.player.startJumpY = this.player.y;
       this.player.startJumpFloor = plat.floor;
+      this.player.wallPinned = false;
       this.queue.push({ type: 'rocket', x: plat.x + plat.width / 2, y: plat.y });
       return;
     }

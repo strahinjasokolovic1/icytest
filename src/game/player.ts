@@ -1,7 +1,7 @@
 import { GAME, jumpImpulse } from './config';
-import type { InputState, PlayerState } from './types';
+import type { InputState, PlayerState, WallSide } from './types';
 
-function analogInput(input: InputState): number {
+export function analogInput(input: InputState): number {
   if (input.tiltEnabled && Math.abs(input.tilt) > 0.09) {
     return Math.sign(input.tilt) * Math.pow(Math.abs(input.tilt), 1.12);
   }
@@ -10,8 +10,25 @@ function analogInput(input: InputState): number {
   return 0;
 }
 
+export function axisAwayFromWall(side: WallSide, axis: number) {
+  return (side === 'left' && axis > 0) || (side === 'right' && axis < 0);
+}
+
+export function axisIntoWall(side: WallSide, axis: number) {
+  return (side === 'left' && axis < 0) || (side === 'right' && axis > 0);
+}
+
 export function updateHorizontalMovement(player: PlayerState, input: InputState, dt: number) {
   const axis = analogInput(input);
+  if (player.wallPinned) {
+    const pinSide = player.lastWallSide ?? player.lastBounceSide;
+    if (pinSide && axisAwayFromWall(pinSide, axis)) {
+      player.wallPinned = false;
+    } else {
+      player.vx = 0;
+      return;
+    }
+  }
   const accel = player.isGrounded ? GAME.PLAYER.acceleration : GAME.PLAYER.airAcceleration;
   const friction = player.isGrounded ? GAME.PLAYER.friction : GAME.PLAYER.airFriction;
   const rocketCap = player.isRocketFlying
@@ -45,6 +62,7 @@ export function updateHorizontalMovement(player: PlayerState, input: InputState,
 
 export function updateVerticalMovement(player: PlayerState, rocketTimer: number, dt: number) {
   if (rocketTimer > 0) {
+    player.wallPinned = false;
     player.isRocketFlying = true;
     player.vy = GAME.ROCKET.speed;
     player.isGrounded = false;
@@ -53,6 +71,10 @@ export function updateVerticalMovement(player: PlayerState, rocketTimer: number,
   }
 
   player.isRocketFlying = false;
+  if (player.wallPinned) {
+    player.vy = 0;
+    return;
+  }
   if (!player.isGrounded) {
     player.vy += GAME.PLAYER.gravity * dt;
   }
