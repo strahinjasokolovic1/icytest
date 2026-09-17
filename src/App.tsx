@@ -187,8 +187,8 @@ export default function App() {
       {!isGameActive && (
         <header className="border-b-2 border-lime-500/40 bg-zinc-950/95 backdrop-blur-md sticky top-0 z-30">
           <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
-            <img src="/branding/fonis.png" alt="FONIS" className="h-8 sm:h-10 w-auto object-contain" />
-            <img src="/branding/s2s.png" alt="S2S" className="h-10 sm:h-12 w-auto object-contain" />
+            <img src={`${import.meta.env.BASE_URL}branding/fonis.png`} alt="FONIS" className="h-8 sm:h-10 w-auto object-contain" />
+            <img src={`${import.meta.env.BASE_URL}branding/s2s.png`} alt="S2S" className="h-10 sm:h-12 w-auto object-contain" />
           </div>
         </header>
       )}

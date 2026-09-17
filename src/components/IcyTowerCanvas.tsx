@@ -76,10 +76,10 @@ interface ComboPopup {
 }
 
 const TILE_SRC: Record<PlatformType, string> = {
-  normal: '/tiles/normal.png',
-  vanishing: '/tiles/vanishing.png',
-  spring: '/tiles/spring.png',
-  rocket: '/tiles/rocket.png',
+  normal: `${import.meta.env.BASE_URL}tiles/normal.png`,
+  vanishing: `${import.meta.env.BASE_URL}tiles/vanishing.png`,
+  spring: `${import.meta.env.BASE_URL}tiles/spring.png`,
+  rocket: `${import.meta.env.BASE_URL}tiles/rocket.png`,
 };
 
 function createTileImages() {
