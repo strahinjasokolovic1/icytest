@@ -68,7 +68,7 @@ export const GAME = {
     increaseRate: 1 / 90,
   },
   ROCKET: {
-    duration: 1.35,
+    duration: 0.54,
     speed: -20.5 * 60,
     launchSpeed: -23.5 * 60,
     maxSpeed: 11.5 * 60,
