@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { AVATAR_OPTIONS, AvatarOption, User } from '../types';
+import { User } from '../types';
+import { SKINS, Skin, getSkin } from '../lib/skins';
 import { updateProfile } from '../lib/gameClient';
-import { GuaranaAvatar } from './GuaranaAvatar';
+import { SkinAvatar } from './SkinAvatar';
+import { Brand } from './Brand';
 import {
   Copy,
   Check,
@@ -35,8 +37,8 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
   const [copied, setCopied] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [newUsername, setNewUsername] = useState(user.username);
-  const [selectedAvatar, setSelectedAvatar] = useState<AvatarOption>(
-    AVATAR_OPTIONS.find((a) => a.id === user.avatar) || AVATAR_OPTIONS[0]
+  const [selectedAvatar, setSelectedAvatar] = useState<Skin>(
+    getSkin(user.avatar)
   );
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +51,7 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
 
   const handleOpenEdit = () => {
     setNewUsername(user.username);
-    setSelectedAvatar(AVATAR_OPTIONS.find((a) => a.id === user.avatar) || AVATAR_OPTIONS[0]);
+    setSelectedAvatar(getSkin(user.avatar));
     setError(null);
     setIsEditing(true);
   };
@@ -81,201 +83,216 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
   };
 
   const currentAvatarInfo =
-    AVATAR_OPTIONS.find((a) => a.id === user.avatar) || AVATAR_OPTIONS[0];
+    getSkin(user.avatar);
+
+  const labelCls =
+    'absolute -top-3 left-3 z-10 px-3.5 py-1 bg-s2s-blue text-white font-display font-black uppercase text-[13px] tracking-wide -rotate-[1.2deg] transition-colors group-focus-within:bg-s2s-yellow group-focus-within:text-s2s-ink [clip-path:polygon(0_32%,7%_6%,32%_16%,53%_0,88%_14%,100%_50%,92%_100%,64%_88%,38%_100%,10%_86%)]';
 
   return (
     <>
-      {/* Main Profile Card Container */}
-      <div className="bg-zinc-950/90 border-2 border-lime-500/40 rounded-3xl p-6 sm:p-8 shadow-[0_0_40px_rgba(34,197,94,0.15)] w-full h-full min-h-[480px] relative overflow-hidden backdrop-blur-md text-white flex flex-col items-center text-center">
-        <div className="absolute -top-16 left-1/2 -translate-x-1/2 w-64 h-64 bg-lime-500/15 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-16 right-0 w-48 h-48 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-
-        <div
-          onClick={handleOpenEdit}
-          className="relative cursor-pointer group mt-1"
-          title="Promeni sovu / avatara"
-        >
-          <GuaranaAvatar avatarId={user.avatar} size={96} showGlow />
-          <div className="absolute inset-0 rounded-full bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-            <Pencil className="w-5 h-5 text-lime-400" />
-          </div>
-          <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 bg-black border border-lime-400 text-lime-400 text-[8px] font-black px-1.5 py-0.5 rounded uppercase whitespace-nowrap">
-            {currentAvatarInfo.tag}
-          </div>
-        </div>
-
-        <div className="mt-5 flex items-center justify-center gap-2 min-w-0">
-          <h2 className="text-xl sm:text-2xl font-black text-white truncate tracking-tight">
-            {user.username}
-          </h2>
-          {rank && (
-            <span className="bg-yellow-500/20 border border-yellow-500/60 text-yellow-300 font-black px-2 py-0.5 rounded-full text-xs inline-flex items-center gap-1 shrink-0">
-              <Trophy className="w-3 h-3 text-yellow-400 fill-yellow-400" />
-              #{rank}
-            </span>
-          )}
-          <button
+      <div className="s2s-plate s2s-plate--torn s2s-plate--lg w-full h-full min-h-0">
+        <div className="s2s-plate-in p-4 h-full min-h-0 text-s2s-ink flex flex-col items-center text-center relative overflow-hidden">
+          <div
             onClick={handleOpenEdit}
-            className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-lime-400 text-zinc-400 hover:text-lime-300 transition-all active:scale-95 shrink-0"
-            title="Izmeni ime ili karaktera"
+            className="relative cursor-pointer group bg-s2s-blue border-[3px] border-s2s-ink p-3 -rotate-2 hover:rotate-0 transition-[rotate] shadow-[5px_5px_0_var(--color-s2s-yellow)]"
+            title="Promeni lika"
           >
-            <Pencil className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <button
-          onClick={copyCode}
-          className="mt-2 inline-flex items-center space-x-1.5 bg-black/80 hover:bg-zinc-900 border border-lime-500/40 hover:border-lime-400 px-2.5 py-1 rounded-lg text-xs font-mono font-black text-lime-300 transition-all shadow-inner"
-          title="Kopiraj kod"
-        >
-          <KeyRound className="w-3 h-3 text-lime-400" />
-          <span>{user.userCode}</span>
-          {copied ? <Check className="w-3 h-3 text-lime-400" /> : <Copy className="w-3 h-3 text-zinc-500" />}
-        </button>
-
-        <div className="mt-5 grid grid-cols-2 gap-2 w-full max-w-sm">
-          <div className="bg-black/70 border border-lime-500/30 p-3 rounded-2xl text-center">
-            <span className="text-[9px] text-zinc-400 uppercase font-black flex items-center justify-center gap-1">
-              <Award className="w-3 h-3 text-lime-400" /> REKORD
-            </span>
-            <span className="text-lg font-black text-lime-400 font-mono block">
-              {user.highScore.toLocaleString()}
-            </span>
+            <SkinAvatar avatarId={user.avatar} size={70} showGlow />
+            <div className="absolute inset-0 bg-s2s-ink/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+              <Pencil className="w-6 h-6 text-s2s-yellow" strokeWidth={3} />
+            </div>
+            <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 bg-s2s-blue-dark border-2 border-s2s-ink text-white text-[9px] font-display font-black px-2 py-0.5 uppercase whitespace-nowrap rotate-2">
+              <Brand>{currentAvatarInfo.tag}</Brand>
+            </div>
           </div>
-          <div className="bg-black/70 border border-yellow-500/30 p-3 rounded-2xl text-center">
-            <span className="text-[9px] text-zinc-400 uppercase font-black flex items-center justify-center gap-1">
-              <Layers className="w-3 h-3 text-yellow-400" /> SPRAT
-            </span>
-            <span className="text-lg font-black text-yellow-400 font-mono block">L{user.maxFloor}</span>
-          </div>
-        </div>
 
-        <div className="mt-auto pt-6 w-full max-w-sm space-y-2.5">
+          {/* Name plate */}
+          <div className="mt-6 relative w-full max-w-sm">
+            <div
+              className="bg-s2s-blue text-white px-6 py-3 flex items-center justify-center gap-2 min-w-0 [clip-path:polygon(4.5%_0,78%_10%,98%_27%,96.5%_96%,0_100%)]"
+            >
+              <h2 className="text-3xl sm:text-4xl font-display font-black uppercase truncate tracking-tight leading-[0.9]">
+                {user.username}
+              </h2>
+              <button
+                onClick={handleOpenEdit}
+                className="p-1.5 bg-white text-s2s-ink border-2 border-s2s-ink hover:bg-s2s-yellow transition-colors shrink-0 s2s-focus"
+                title="Izmeni ime ili lika"
+              >
+                <Pencil className="w-3.5 h-3.5" strokeWidth={3} />
+              </button>
+            </div>
+            {rank && (
+              <span className="absolute -top-3 -right-1 bg-s2s-yellow border-2 border-s2s-ink text-s2s-ink font-display font-black px-2.5 py-0.5 text-sm inline-flex items-center gap-1 rotate-3">
+                <Trophy className="w-3.5 h-3.5" strokeWidth={3} />#{rank}
+              </span>
+            )}
+          </div>
+
           <button
-            onClick={onPlay}
-            className="w-full bg-gradient-to-r from-lime-500 via-emerald-400 to-lime-400 hover:from-lime-400 hover:to-emerald-300 text-black font-black py-4 px-8 rounded-2xl shadow-[0_0_35px_rgba(34,197,94,0.45)] transition-all transform hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center space-x-3 text-lg uppercase tracking-wider group"
+            onClick={copyCode}
+            className="mt-2 inline-flex items-center space-x-1.5 bg-s2s-blue-dark text-white hover:bg-s2s-blue px-3 py-1 text-xs font-display font-black tracking-wider transition-colors s2s-focus -rotate-2 [clip-path:polygon(4%_0,100%_0,96%_100%,0_100%)]"
+            title="Kopiraj kod"
           >
-            <Play className="w-6 h-6 fill-current transition-transform group-hover:scale-110" />
-            <span>ZAPOČNI IGRU</span>
+            <KeyRound className="w-3 h-3 text-s2s-yellow" strokeWidth={3} />
+            <span>{user.userCode}</span>
+            {copied ? <Check className="w-3 h-3 text-s2s-yellow" strokeWidth={3} /> : <Copy className="w-3 h-3" strokeWidth={3} />}
           </button>
-          <button
-            onClick={onLogout}
-            className="w-full p-3 rounded-2xl bg-black/80 hover:bg-red-500/15 border border-zinc-800 hover:border-red-500/50 text-zinc-400 hover:text-red-400 transition-all flex items-center justify-center space-x-1.5 text-xs font-black"
-            title="Odjavi se"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>IZLAZ</span>
-          </button>
+
+          <div className="mt-3 grid grid-cols-2 gap-3 w-full max-w-[16rem]">
+            <div className="s2s-plate s2s-plate--y s2s-tilt-a">
+              <div className="s2s-plate-in px-2 py-1.5 text-center">
+                <span className="text-[10px] text-s2s-blue uppercase font-display font-black flex items-center justify-center gap-1">
+                  <Award className="w-3 h-3" strokeWidth={3} /> REKORD
+                </span>
+                <span className="text-base font-display font-black block leading-tight">{user.highScore.toLocaleString()}</span>
+              </div>
+            </div>
+            <div className="s2s-plate s2s-plate--y s2s-tilt-b">
+              <div className="s2s-plate-in px-2 py-1.5 text-center">
+                <span className="text-[10px] text-s2s-blue uppercase font-display font-black flex items-center justify-center gap-1">
+                  <Layers className="w-3 h-3" strokeWidth={3} /> SPRAT
+                </span>
+                <span className="text-base font-display font-black block leading-tight">L{user.maxFloor}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-auto pt-3 w-full max-w-sm space-y-2">
+            <button
+              onClick={onPlay}
+              aria-label="Započni igru"
+              className="w-full s2s-focus transition-transform duration-200 hover:-translate-y-0.5 hover:rotate-[-2deg] hover:[filter:drop-shadow(4px_4px_0_#FFD720)] active:translate-y-0.5"
+            >
+              <img
+                src={`${import.meta.env.BASE_URL}ui/start-button.svg`}
+                alt="Započni igru"
+                className="w-full h-auto block"
+                draggable={false}
+              />
+            </button>
+            <button
+              onClick={onLogout}
+              className="w-full p-2 bg-white text-s2s-ink border-[3px] border-s2s-ink shadow-[3px_3px_0_var(--color-s2s-blue-dark)] hover:bg-s2s-blue hover:text-white transition-colors active:translate-x-[2px] active:translate-y-[2px] active:shadow-none flex items-center justify-center space-x-1.5 text-xs font-display font-black uppercase s2s-focus"
+              title="Odjavi se"
+            >
+              <LogOut className="w-4 h-4" strokeWidth={3} />
+              <span>IZLAZ</span>
+            </button>
+          </div>
         </div>
       </div>
 
       {/* EDIT PROFILE MODAL */}
       {isEditing && (
-        <div className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 z-50 animate-fade-in text-white">
-          <div className="bg-zinc-950 border-2 border-lime-500/50 rounded-3xl w-full max-w-md p-6 shadow-[0_0_50px_rgba(34,197,94,0.3)] relative overflow-hidden">
-            {/* Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-zinc-800 mb-4">
-              <div className="flex items-center space-x-2.5">
-                <div className="p-2 rounded-xl bg-lime-500/15 border border-lime-500/40 text-lime-400">
-                  <Pencil className="w-4 h-4" />
+        <div className="fixed inset-0 bg-s2s-ink/75 flex p-4 z-50 animate-fade-in text-white overflow-y-auto">
+          <div className="s2s-plate s2s-plate--torn s2s-plate--lg w-full max-w-md m-auto">
+            <div className="s2s-plate-in p-6 text-s2s-ink">
+              {/* Header */}
+              <div className="flex items-center justify-between pb-3 border-b-[3px] border-s2s-blue mb-6">
+                <div className="flex items-center space-x-2.5">
+                  <div className="p-2 bg-s2s-yellow border-[3px] border-s2s-ink -rotate-3">
+                    <Pencil className="w-4 h-4" strokeWidth={3} />
+                  </div>
+                  <h3 className="text-xl font-display font-black uppercase tracking-wide text-s2s-blue">
+                    IZMENA PROFILA
+                  </h3>
                 </div>
-                <h3 className="text-sm font-black uppercase tracking-wider text-white">
-                  IZMENA PROFILA
-                </h3>
-              </div>
-              <button
-                onClick={() => setIsEditing(false)}
-                className="p-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-zinc-800 transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {error && (
-              <div className="mb-4 bg-red-500/15 border border-red-500/40 text-red-300 p-2.5 rounded-xl text-xs font-semibold text-center">
-                {error}
-              </div>
-            )}
-
-            <form onSubmit={handleSaveProfile} className="space-y-4">
-              {/* Username Input */}
-              <div>
-                <label className="block text-xs font-black uppercase tracking-wider text-lime-400 mb-1.5">
-                  NADIMAK
-                </label>
-                <input
-                  type="text"
-                  value={newUsername}
-                  onChange={(e) => setNewUsername(e.target.value)}
-                  maxLength={20}
-                  placeholder="Unesite novo ime..."
-                  className="w-full bg-black/80 border-2 border-zinc-800 focus:border-lime-400 rounded-2xl px-4 py-3 text-white text-sm font-bold placeholder:text-zinc-600 focus:outline-none transition-all shadow-inner"
-                  required
-                />
-                <div className="text-[10px] text-zinc-500 text-right mt-1 font-mono">
-                  {newUsername.length}/20 karaktera
-                </div>
-              </div>
-
-              {/* Avatar Selector Grid */}
-              <div>
-                <label className="block text-xs font-black uppercase tracking-wider text-lime-400 mb-2">
-                  IZABERI SOVU (KARAKTERA)
-                </label>
-                <div className="grid grid-cols-3 gap-2.5 max-h-[220px] overflow-y-auto pr-1 custom-scrollbar">
-                  {AVATAR_OPTIONS.map((avatar) => {
-                    const isSelected = selectedAvatar.id === avatar.id;
-                    return (
-                      <button
-                        key={avatar.id}
-                        type="button"
-                        onClick={() => setSelectedAvatar(avatar)}
-                        className={`p-2.5 rounded-2xl border-2 flex flex-col items-center transition-all ${
-                          isSelected
-                            ? 'bg-lime-500/20 border-lime-400 shadow-[0_0_15px_rgba(34,197,94,0.35)] scale-105'
-                            : 'bg-black/60 border-zinc-800 hover:border-zinc-700 opacity-70 hover:opacity-100'
-                        }`}
-                      >
-                        <GuaranaAvatar avatarId={avatar.id} size={42} />
-                        <span className="text-[10px] font-black mt-1 text-white truncate w-full text-center">
-                          {avatar.tag}
-                        </span>
-                        <span className="text-[8px] text-zinc-500 truncate w-full text-center">
-                          {avatar.name}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex items-center space-x-2 pt-2">
                 <button
-                  type="button"
                   onClick={() => setIsEditing(false)}
-                  disabled={isSaving}
-                  className="w-1/3 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 font-black py-3 rounded-2xl border border-zinc-700 text-xs uppercase tracking-wider transition-all"
+                  className="p-1.5 bg-white text-s2s-ink border-[3px] border-s2s-ink shadow-[3px_3px_0_var(--color-s2s-blue-dark)] hover:bg-s2s-yellow transition-colors active:translate-x-[2px] active:translate-y-[2px] active:shadow-none s2s-focus"
+                  aria-label="Zatvori"
                 >
-                  OTKAŽI
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="w-2/3 bg-gradient-to-r from-lime-500 via-emerald-400 to-lime-400 hover:from-lime-400 hover:to-emerald-300 text-black font-black py-3 rounded-2xl shadow-[0_0_25px_rgba(34,197,94,0.4)] transition-all flex items-center justify-center space-x-2 text-xs uppercase tracking-wider disabled:opacity-50 active:scale-95"
-                >
-                  {isSaving ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <>
-                      <Save className="w-4 h-4" />
-                      <span>SAČUVAJ IZMENE</span>
-                    </>
-                  )}
+                  <X className="w-4 h-4" strokeWidth={3} />
                 </button>
               </div>
-            </form>
+
+              {error && (
+                <div className="mb-5 bg-s2s-error text-white border-[3px] border-s2s-ink p-2.5 text-xs font-body font-bold text-center">
+                  {error}
+                </div>
+              )}
+
+              <form onSubmit={handleSaveProfile} className="space-y-6">
+                {/* Username Input */}
+                <div>
+                  <div className="group relative">
+                    <label className={labelCls}>NADIMAK</label>
+                    <input
+                      type="text"
+                      value={newUsername}
+                      onChange={(e) => setNewUsername(e.target.value)}
+                      maxLength={20}
+                      placeholder="Unesite novo ime..."
+                      className="w-full bg-white border-[3px] border-s2s-ink shadow-[5px_5px_0_var(--color-s2s-yellow)] px-4 pt-5 pb-3 text-s2s-ink text-base font-body font-bold placeholder:text-black/40 focus:outline-none focus:bg-s2s-paper focus:shadow-[5px_5px_0_var(--color-s2s-blue)] transition-colors"
+                      required
+                    />
+                  </div>
+                </div>
+
+                {/* Skin Selector Grid */}
+                <div>
+                  <span className="inline-block mb-3 px-3 py-1 bg-s2s-ink text-white text-xs font-display font-black uppercase tracking-wide -rotate-2">
+                    IZABERI LIKA
+                  </span>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-h-[240px] overflow-y-auto p-1 custom-scrollbar">
+                    {SKINS.map((avatar, i) => {
+                      const isSelected = selectedAvatar.id === avatar.id;
+                      return (
+                        <button
+                          key={avatar.id}
+                          type="button"
+                          onClick={() => setSelectedAvatar(avatar)}
+                          className={`p-2 border-[3px] border-s2s-ink flex flex-col items-center transition-all s2s-focus ${
+                            i % 2 === 0 ? '-rotate-2' : 'rotate-2'
+                          } ${
+                            isSelected
+                              ? 'bg-s2s-blue text-white shadow-[4px_4px_0_var(--color-s2s-yellow)] rotate-0'
+                              : 'bg-white text-s2s-ink shadow-[3px_3px_0_var(--color-s2s-blue-dark)] hover:bg-s2s-yellow/40'
+                          }`}
+                        >
+                          <SkinAvatar avatarId={avatar.id} size={52} />
+                          <span className="text-[10px] font-display font-black uppercase mt-1 truncate w-full text-center">
+                            <Brand>{avatar.tag}</Brand>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Action Buttons */}
+                <div className="flex items-center gap-4 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing(false)}
+                    disabled={isSaving}
+                    className="w-1/3 s2s-plate s2s-plate--k s2s-press s2s-focus"
+                  >
+                    <span className="s2s-plate-in py-3 text-xs font-display font-black uppercase tracking-wider flex items-center justify-center hover:[--plate-bg:var(--color-s2s-blue)] hover:[--plate-fg:#ffffff]">
+                      OTKAŽI
+                    </span>
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={isSaving}
+                    className="w-2/3 s2s-plate s2s-plate--cta s2s-plate--k s2s-press s2s-focus disabled:opacity-50"
+                  >
+                    <span className="s2s-plate-in py-3 pr-3 flex items-center justify-center space-x-2 text-xs font-display font-black uppercase tracking-wider [--plate-bg:var(--color-s2s-yellow)] hover:[--plate-bg:var(--color-s2s-blue)] hover:[--plate-fg:#ffffff]">
+                      {isSaving ? (
+                        <Loader2 className="w-4 h-4 animate-spin" strokeWidth={3} />
+                      ) : (
+                        <>
+                          <Save className="w-4 h-4" strokeWidth={3} />
+                          <span>SAČUVAJ IZMENE</span>
+                        </>
+                      )}
+                    </span>
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         </div>
       )}

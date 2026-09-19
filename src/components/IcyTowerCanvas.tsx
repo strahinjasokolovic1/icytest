@@ -1,63 +1,37 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { sound } from '../lib/audio';
 import { User } from '../types';
-import { GuaranaAvatar } from './GuaranaAvatar';
-import { getAvatarImage } from '../lib/avatarImages';
-import { Volume2, VolumeX, Pause, Play, Smartphone, Keyboard, Zap, Home, ChevronLeft, ChevronRight, Compass } from 'lucide-react';
+import { SkinAvatar } from './SkinAvatar';
+import { Brand } from './Brand';
+import { getSkin, getSkinImage, preloadSkins } from '../lib/skins';
+import { drawPlatform, preloadPlatformSprites } from '../lib/platformSprites';
+import { altitude01, drawBackground, drawWalls, initBackground } from '../lib/background';
+import { S2S, FONT_DISPLAY, FONT_BODY } from '../theme';
+import { Volume2, VolumeX, Pause, Play, Zap, Home, ChevronLeft, ChevronRight, Compass } from 'lucide-react';
+import {
+  CANVAS_HEIGHT,
+  CANVAS_WIDTH,
+  FIXED_DT,
+  GAME,
+  LIQUID_HEIGHT,
+  MAX_PHYSICS_STEPS,
+  TILE_SIZE,
+  WALL_THICKNESS,
+  GameWorld,
+  estimateFloorY,
+  type GameEvent,
+  type PlatformType,
+} from '../game';
 
-const CANVAS_WIDTH = 480;
-const CANVAS_HEIGHT = 640;
-const LIQUID_HEIGHT = 100;
-const LIQUID_SURFACE_Y = CANVAS_HEIGHT - LIQUID_HEIGHT;
-const TILE_SIZE = 32;
-const TILE_CORNER_RADIUS = 5;
-const GROUND_Y = LIQUID_SURFACE_Y - TILE_SIZE - 12;
-const FLOOR_HEIGHT = 120;
-const FLOOR_GAP = FLOOR_HEIGHT;
-const PLAYER_SIZE = 48;
-const TILE_COUNT_START = 5;
-const TILE_COUNT_MID = 4;
-const TILE_COUNT_LATE = 3;
-const TILE_COUNT_MID_FROM_FLOOR = 22;
-const TILE_COUNT_LATE_FROM_FLOOR = 48;
-const WALL_BOUNCE_MULT = 1.18;
-const SPEED_CAP = 16;
-const MAX_BASE_SPEED = 7;
-const ACCEL = 0.85;
-const FRICTION = 0.88;
-const SUPER_RUN_DECAY = 0.96;
-const ROCKET_MAX_SPEED = 11.5;
-const GRAVITY = 0.5;
-const BASE_JUMP = 10;
-const JUMP_BOOST_K = 0.5;
-const JUMP_SUPER_K = 0.05;
-const FLIP_DEG_PER_FRAME = 18;
-const FLIP_DEG_FAST = 32;
-const CRUMBLE_DURATION = 36;
-const NORMAL_TILE_MAX_LANDS = 3;
-const COMBO_GAUGE_MAX = 100;
-const COMBO_DRAIN = 0.4;
-const COMBO_LABEL_FRAMES = 60;
-const COMBO_GAIN_PER_FLOOR = 20;
-const COMBO_LOSS_SMALL_JUMP = 30;
+export type { PlatformType };
+
 const TILT_DEADZONE = 0.09;
 const TILT_FULL_GAMMA = 22;
-const LIVE_FLOOR_AHEAD = 28;
 
 export function getIsDesktopPlayfield() {
   if (typeof window === 'undefined') return false;
   const coarse = window.matchMedia('(pointer: coarse)').matches;
   return !coarse && window.innerWidth >= 1024;
-}
-
-function floorWorldY(floor: number) {
-  return GROUND_Y - floor * FLOOR_GAP;
-}
-
-function platformTileCount(floor: number) {
-  if (floor >= TILE_COUNT_LATE_FROM_FLOOR) return TILE_COUNT_LATE;
-  if (floor >= TILE_COUNT_MID_FROM_FLOOR) return TILE_COUNT_MID;
-  return TILE_COUNT_START;
 }
 
 interface IcyTowerCanvasProps {
@@ -104,148 +78,6 @@ interface ComboPopup {
   color?: string;
 }
 
-export type PlatformType = 'normal' | 'vanishing' | 'spring' | 'rocket';
-
-const TILE_SRC: Record<PlatformType, string> = {
-  normal: '/tiles/normal.png',
-  vanishing: '/tiles/vanishing.png',
-  spring: '/tiles/spring.png',
-  rocket: '/tiles/rocket.png',
-};
-
-function createTileImages() {
-  const images = {} as Record<PlatformType, HTMLImageElement>;
-  (Object.keys(TILE_SRC) as PlatformType[]).forEach((type) => {
-    const img = new Image();
-    img.src = TILE_SRC[type];
-    images[type] = img;
-  });
-  return images;
-}
-
-interface ComboGauge {
-  value: number;
-  max: number;
-  comboCount: number;
-  labelText: string;
-  displayTimer: number;
-}
-
-interface Platform {
-  floor: number;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  type: PlatformType;
-  tiles: number;
-  isCracked?: boolean;
-  pulsePhase?: number;
-  landCount: number;
-  isCrumbling: boolean;
-  crumbleTimer: number;
-}
-
-function evaluateComboText(floors: number): string {
-  if (floors >= 10) return 'HYPER!';
-  if (floors >= 8) return 'SUPER!';
-  if (floors >= 6) return 'GREAT!';
-  if (floors >= 4) return 'SWEET!';
-  if (floors >= 2) return 'GOOD!';
-  return '';
-}
-
-function jumpImpulse(speedAbs: number) {
-  return BASE_JUMP + JUMP_BOOST_K * speedAbs + JUMP_SUPER_K * speedAbs * speedAbs;
-}
-
-function intervalOverlap(aX: number, aW: number, bX: number, bW: number) {
-  return Math.min(aX + aW, bX + bW) - Math.max(aX, bX);
-}
-
-function clampHorizontalOverlap(
-  x: number,
-  width: number,
-  prevX: number,
-  prevW: number,
-  playLeft: number,
-  maxX: number
-) {
-  x = Math.max(playLeft, Math.min(maxX, Math.floor(x)));
-  if (intervalOverlap(prevX, prevW, x, width) <= TILE_SIZE) return x;
-
-  const rightX = Math.max(playLeft, Math.min(maxX, prevX + prevW - TILE_SIZE));
-  const leftX = Math.max(playLeft, Math.min(maxX, prevX + TILE_SIZE - width));
-  const rightOverlap = intervalOverlap(prevX, prevW, rightX, width);
-  const leftOverlap = intervalOverlap(prevX, prevW, leftX, width);
-
-  if (rightOverlap <= TILE_SIZE && leftOverlap <= TILE_SIZE) {
-    return Math.abs(rightX - x) <= Math.abs(leftX - x) ? rightX : leftX;
-  }
-  if (rightOverlap <= TILE_SIZE) return rightX;
-  if (leftOverlap <= TILE_SIZE) return leftX;
-  return rightOverlap <= leftOverlap ? rightX : leftX;
-}
-
-function createFloorPlatform(floor: number, prev?: Platform | null): Platform {
-  const playLeft = 28;
-  const playRight = CANVAS_WIDTH - 28;
-  const tiles = platformTileCount(floor);
-  const width = tiles * TILE_SIZE;
-  const maxX = playRight - width;
-  const y = floorWorldY(floor);
-
-  let x: number;
-  if (floor <= 14) {
-    const band = Math.max(8, Math.floor((maxX - playLeft) * 0.38));
-    if (floor % 2 === 1) {
-      x = playLeft + Math.floor(Math.random() * band);
-    } else {
-      x = maxX - Math.floor(Math.random() * band);
-    }
-  } else {
-    x = Math.floor(playLeft + Math.random() * Math.max(8, maxX - playLeft));
-  }
-
-  if (prev && prev.floor > 0) {
-    x = clampHorizontalOverlap(x, width, prev.x, prev.width, playLeft, maxX);
-  }
-
-  let type: PlatformType = 'normal';
-  const rand = Math.random();
-  if (floor > 4 && rand < 0.038) {
-    type = 'rocket';
-  } else if (floor > 3 && rand >= 0.038 && rand < 0.18) {
-    type = 'spring';
-  } else if (floor > 5 && rand >= 0.18 && rand < 0.36) {
-    type = 'vanishing';
-  }
-
-  return {
-    floor,
-    x,
-    y,
-    width,
-    height: TILE_SIZE,
-    tiles,
-    type,
-    pulsePhase: Math.random() * Math.PI * 2,
-    landCount: 0,
-    isCrumbling: false,
-    crumbleTimer: CRUMBLE_DURATION,
-  };
-}
-
-function emptyComboGauge(): ComboGauge {
-  return {
-    value: 0,
-    max: COMBO_GAUGE_MAX,
-    comboCount: 0,
-    labelText: '',
-    displayTimer: 0,
-  };
-}
-
 export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   user,
   globalTopScore,
@@ -280,86 +112,31 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   const gameStateRef = useRef({
     isPlaying: false,
     isPaused: false,
-    score: 0,
-    currentFloor: 0,
-    maxFloorReached: 0,
-    combo: 0,
-    maxCombo: 0,
-    lastLandedFloor: 0,
-    lastLandTime: 0,
-    cameraY: 0,
-    targetCameraY: 0,
-    timeElapsed: 0,
-    rocketFlightTimer: 0,
-    comboGauge: emptyComboGauge(),
   });
+  const worldRef = useRef(new GameWorld(user?.avatar || 'default'));
+  const debugRef = useRef(
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === '1'
+  );
   const canvasSizeRef = useRef({ width: CANVAS_WIDTH, height: CANVAS_HEIGHT });
   const stageRef = useRef<HTMLDivElement | null>(null);
 
-  // Player physics ref (avatar head)
-  const playerRef = useRef({
-    x: 220,
-    y: GROUND_Y - PLAYER_SIZE,
-    width: PLAYER_SIZE,
-    height: PLAYER_SIZE,
-    vx: 0,
-    vy: 0,
-    isGrounded: true,
-    facingRight: true,
-    isRocketFlying: false,
-    rotation: 0,
-    isFlipping: false,
-    flipRate: FLIP_DEG_PER_FRAME,
-    glowTier: 0,
-    startJumpY: GROUND_Y - PLAYER_SIZE,
-    avatar: user?.avatar || 'guarana-original',
-  });
-
-  // Update avatar ref if user profile updates
   useEffect(() => {
     if (user?.avatar) {
-      playerRef.current.avatar = user.avatar;
+      worldRef.current.setAvatar(user.avatar);
     }
   }, [user]);
 
-  const platformsRef = useRef<Platform[]>([]);
   const particlesRef = useRef<Particle[]>([]);
   const comboPopupsRef = useRef<ComboPopup[]>([]);
   const toxicBubblesRef = useRef<ToxicBubble[]>([]);
   const keysRef = useRef<Record<string, boolean>>({});
-  const tileImagesRef = useRef<Record<PlatformType, HTMLImageElement> | null>(null);
-  const nextFloorRef = useRef(1);
-  if (!tileImagesRef.current && typeof Image !== 'undefined') {
-    tileImagesRef.current = createTileImages();
+  if (typeof Image !== 'undefined') {
+    preloadPlatformSprites();
+    preloadSkins();
+    initBackground();
   }
 
-  const initPlatforms = useCallback(() => {
-    const playLeft = 28;
-    const playRight = CANVAS_WIDTH - 28;
-    const groundTiles = Math.max(5, Math.floor((playRight - playLeft) / TILE_SIZE));
-    const groundWidth = groundTiles * TILE_SIZE;
-    const plats: Platform[] = [
-      {
-        floor: 0,
-        x: Math.floor((CANVAS_WIDTH - groundWidth) / 2),
-        y: GROUND_Y,
-        width: groundWidth,
-        height: TILE_SIZE,
-        tiles: groundTiles,
-        type: 'normal',
-        pulsePhase: 0,
-        landCount: 0,
-        isCrumbling: false,
-        crumbleTimer: -1,
-      },
-    ];
-
-    for (let f = 1; f <= LIVE_FLOOR_AHEAD; f++) {
-      plats.push(createFloorPlatform(f, plats[plats.length - 1]));
-    }
-    nextFloorRef.current = LIVE_FLOOR_AHEAD + 1;
-    platformsRef.current = plats;
-
+  const initBubbles = () => {
     const bubbles: ToxicBubble[] = [];
     for (let i = 0; i < 14; i++) {
       bubbles.push({
@@ -371,7 +148,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       });
     }
     toxicBubblesRef.current = bubbles;
-  }, []);
+  };
 
   // Spawn particles
   const addParticles = (
@@ -424,46 +201,15 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
   // Start game
   const startGame = () => {
-    initPlatforms();
+    initBubbles();
     particlesRef.current = [];
     comboPopupsRef.current = [];
-
-    gameStateRef.current = {
-      isPlaying: true,
-      isPaused: false,
-      score: 0,
-      currentFloor: 0,
-      maxFloorReached: 0,
-      combo: 0,
-      maxCombo: 0,
-      lastLandedFloor: 0,
-      lastLandTime: 0,
-      cameraY: 0,
-      targetCameraY: 0,
-      timeElapsed: 0,
-      rocketFlightTimer: 0,
-      comboGauge: emptyComboGauge(),
-    };
-
-    const desktopStart = isDesktopRef.current;
-    playerRef.current = {
-      x: 220,
-      y: GROUND_Y - PLAYER_SIZE,
-      width: PLAYER_SIZE,
-      height: PLAYER_SIZE,
-      vx: 0,
-      vy: desktopStart ? 0 : -jumpImpulse(0),
-      isGrounded: desktopStart,
-      facingRight: true,
-      isRocketFlying: false,
-      rotation: 0,
-      isFlipping: false,
-      flipRate: FLIP_DEG_PER_FRAME,
-      glowTier: 0,
-      startJumpY: GROUND_Y - PLAYER_SIZE,
-      avatar: user?.avatar || 'guarana-original',
-    };
-
+    worldRef.current.reset({
+      avatar: user?.avatar || 'default',
+      desktopStart: isDesktopRef.current,
+    });
+    gameStateRef.current.isPlaying = true;
+    gameStateRef.current.isPaused = false;
     setIsPlaying(true);
     setIsPaused(false);
     setCurrentScore(0);
@@ -613,6 +359,10 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       if (e.code === 'KeyR' && !gameStateRef.current.isPlaying) {
         startGame();
       }
+
+      if (e.code === 'KeyF') {
+        debugRef.current = !debugRef.current;
+      }
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
@@ -639,313 +389,126 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     let lastTime = performance.now();
     let lastHudMs = 0;
     let physicsAccumulator = 0;
-    // Match the published arcade: physics is authored per 60 FPS frame.
-    const FIXED_DT = 1 / 60;
-    const MAX_PHYSICS_STEPS = 5;
+
+    const handleGameEvent = (event: GameEvent, world: GameWorld) => {
+      const player = world.player;
+      switch (event.type) {
+        case 'jump': {
+          if (event.superJump) {
+            sound.playSuperJump(event.comboCount);
+            if (event.withParticles) {
+              addParticles(player.x + player.width / 2, player.y + player.height, S2S.yellow, 14);
+            }
+          } else {
+            sound.playJump(Math.min(1, event.speedAbs / GAME.PLAYER.maxSpeed));
+            if (event.withParticles) {
+              addParticles(player.x + player.width / 2, player.y + player.height, S2S.white, 7);
+            }
+          }
+          break;
+        }
+        case 'wallHit': {
+          sound.playWallBounce();
+          if (!event.scored) {
+            addParticles(event.x, event.y, S2S.white, 4);
+            break;
+          }
+          addParticles(event.x, event.y, S2S.yellow, 8);
+          world.noteComboLabel(`${event.label} x${event.comboCount}`);
+          triggerComboPopup(
+            `${event.label} +${event.scoreAdded}`,
+            event.scoreAdded,
+            player.x,
+            player.y - world.cameraY
+          );
+          if (event.comboCount >= 2) {
+            sound.playCombo(event.comboCount);
+          }
+          break;
+        }
+        case 'rocket': {
+          sound.playRocketLaunch();
+          addParticles(event.x, event.y, S2S.yellow, 8, true);
+          addParticles(event.x, event.y, S2S.white, 6, true);
+          addParticles(event.x, event.y, S2S.blue, 6, true);
+          triggerComboPopup('NITRO! +2000', 2000, player.x, player.y - world.cameraY, S2S.yellow);
+          break;
+        }
+        case 'spring': {
+          sound.playSuperJump(3);
+          addParticles(event.x, event.y, S2S.yellow, 16);
+          triggerComboPopup('SUPER JUMP!', 300, player.x, player.y - world.cameraY, S2S.yellow);
+          break;
+        }
+        case 'vanish': {
+          sound.playPlatformBreak();
+          addParticles(event.x, event.y, S2S.white, 12, false, true);
+          addParticles(event.x - event.width * 0.25, event.y, S2S.blueDark, 8, false, true);
+          addParticles(event.x + event.width * 0.25, event.y, S2S.ink, 8, false, true);
+          break;
+        }
+        case 'crumble':
+          addParticles(event.x, event.y, S2S.white, 10, false, true);
+          break;
+        case 'platformBreak':
+          sound.playPlatformBreak();
+          break;
+        case 'death':
+          gameStateRef.current.isPlaying = false;
+          setIsPlaying(false);
+          sound.playGameOver();
+          onGameOver(world.score, world.maxFloorReached, world.maxCombo);
+          break;
+        default:
+          break;
+      }
+    };
 
     const loop = (time: number) => {
       const frameDt = Math.min((time - lastTime) / 1000, 0.1);
       lastTime = time;
 
-      const state = gameStateRef.current;
-      const player = playerRef.current;
+      const flow = gameStateRef.current;
+      const world = worldRef.current;
       const canvasWidth = canvasSizeRef.current.width;
       const canvasHeight = canvasSizeRef.current.height;
-      const gauge = state.comboGauge;
 
-      if (state.isPlaying && !state.isPaused) {
+      if (flow.isPlaying && !flow.isPaused) {
         physicsAccumulator += frameDt;
       } else {
         physicsAccumulator = 0;
       }
 
-      // Physics stays locked at 60 Hz so FPS never changes jump height or tunneling.
       let physicsSteps = 0;
       while (
-        state.isPlaying &&
-        !state.isPaused &&
+        flow.isPlaying &&
+        !flow.isPaused &&
         physicsAccumulator >= FIXED_DT &&
         physicsSteps < MAX_PHYSICS_STEPS
       ) {
-        const dt = FIXED_DT;
         physicsAccumulator -= FIXED_DT;
         physicsSteps += 1;
 
-        state.timeElapsed += dt;
+        const events = world.step(
+          {
+            left: keysRef.current['ArrowLeft'] || keysRef.current['KeyA'] || touchLeftRef.current,
+            right: keysRef.current['ArrowRight'] || keysRef.current['KeyD'] || touchRightRef.current,
+            tilt: tiltEnabledRef.current ? tiltAngleRef.current : 0,
+            tiltEnabled: tiltEnabledRef.current,
+          },
+          FIXED_DT,
+          { width: canvasWidth, height: canvasHeight }
+        );
 
-        const left = keysRef.current['ArrowLeft'] || keysRef.current['KeyA'] || touchLeftRef.current;
-        const right = keysRef.current['ArrowRight'] || keysRef.current['KeyD'] || touchRightRef.current;
-        const tiltVal = tiltEnabledRef.current ? tiltAngleRef.current : 0;
-        const pushingLeft = left || tiltVal < -TILT_DEADZONE;
-        const pushingRight = right || tiltVal > TILT_DEADZONE;
-        const tiltMag = Math.abs(tiltVal);
-        const speedCap = player.isRocketFlying ? Math.max(ROCKET_MAX_SPEED, SPEED_CAP) : SPEED_CAP;
-
-        const applyRunAccel = (dir: -1 | 1, amount: number) => {
-          if (dir < 0 && player.vx > -MAX_BASE_SPEED) {
-            player.vx -= amount;
-          } else if (dir > 0 && player.vx < MAX_BASE_SPEED) {
-            player.vx += amount;
-          }
-        };
-
-        if (tiltMag > TILT_DEADZONE) {
-          const smoothTilt = Math.sign(tiltVal) * Math.pow(tiltMag, 1.12);
-          applyRunAccel(smoothTilt < 0 ? -1 : 1, Math.abs(smoothTilt) * ACCEL);
-          player.facingRight = tiltVal > 0;
-        } else if (pushingLeft) {
-          applyRunAccel(-1, ACCEL);
-          player.facingRight = false;
-        } else if (pushingRight) {
-          applyRunAccel(1, ACCEL);
-          player.facingRight = true;
-        } else {
-          player.vx *= player.isRocketFlying ? 0.965 : FRICTION;
-          if (Math.abs(player.vx) > MAX_BASE_SPEED) {
-            player.vx *= SUPER_RUN_DECAY;
-          }
+        for (const event of events) {
+          handleGameEvent(event, world);
         }
 
-        if (Math.abs(player.vx) > speedCap) {
-          player.vx = Math.sign(player.vx) * speedCap;
-        }
-
-        const applySpeedJump = (withParticles: boolean) => {
-          const speedAbs = Math.abs(player.vx);
-          player.vy = -jumpImpulse(speedAbs);
-          player.isGrounded = false;
-          player.startJumpY = player.y;
-
-          const predictedFloors = Math.floor((player.vy * player.vy) / (2 * GRAVITY) / FLOOR_HEIGHT);
-          if (predictedFloors >= 4) {
-            player.isFlipping = true;
-            player.flipRate = predictedFloors >= 8 ? FLIP_DEG_FAST : FLIP_DEG_PER_FRAME;
-            player.glowTier = predictedFloors >= 8 ? 2 : 1;
-            sound.playSuperJump(gauge.comboCount);
-            if (withParticles) {
-              addParticles(player.x + player.width / 2, player.y + player.height, '#facc15', 14);
-            }
-          } else {
-            player.isFlipping = false;
-            player.rotation = 0;
-            player.flipRate = FLIP_DEG_PER_FRAME;
-            player.glowTier = 0;
-            sound.playJump(Math.min(1, speedAbs / MAX_BASE_SPEED));
-            if (withParticles) {
-              addParticles(player.x + player.width / 2, player.y + player.height, '#84cc16', 7);
-            }
-          }
-        };
-
-        if (state.rocketFlightTimer > 0) {
-          state.rocketFlightTimer -= dt;
-          player.isRocketFlying = true;
-          player.vy = -20.5;
-          player.isGrounded = false;
-          player.isFlipping = true;
-
-          addParticles(player.x + 8, player.y + player.height, '#06b6d4', 2, true);
-          addParticles(player.x + player.width - 8, player.y + player.height, '#f43f5e', 2, true);
-          addParticles(player.x + player.width / 2, player.y + player.height + 4, '#fbbf24', 2, true);
-        } else {
-          player.isRocketFlying = false;
-          player.vy += GRAVITY;
-        }
-
-        if (player.isFlipping) {
-          player.rotation += player.flipRate || FLIP_DEG_PER_FRAME;
-          if (player.rotation >= 360) player.rotation -= 360;
-        } else {
-          player.rotation = 0;
-        }
-
-        if (gauge.value > 0) {
-          gauge.value = Math.max(0, gauge.value - COMBO_DRAIN);
-          if (gauge.value === 0) {
-            gauge.comboCount = 0;
-            state.combo = 0;
-          }
-        }
-        if (gauge.displayTimer > 0) {
-          gauge.displayTimer -= 1;
-        }
-
-        const prevFeet = player.y + player.height;
-        player.x += player.vx;
-        player.y += player.vy;
-        const playerFeet = player.y + player.height;
-
-        const leftWall = 18;
-        const rightWall = canvasWidth - 18 - player.width;
-        const hitLeftWall = player.x < leftWall && player.vx < 0;
-        const hitRightWall = player.x > rightWall && player.vx > 0;
-
-        if (hitLeftWall || hitRightWall) {
-          const hitLeft = hitLeftWall;
-          const incomingSpeed = Math.abs(player.vx);
-          player.x = hitLeft ? leftWall : rightWall;
-
-          if (incomingSpeed > 2) {
-            sound.playWallBounce();
-            addParticles(
-              hitLeft ? leftWall : rightWall + player.width,
-              player.y + player.height / 2,
-              '#facc15',
-              8
-            );
-          }
-
-          const bounced = Math.min(SPEED_CAP, incomingSpeed * WALL_BOUNCE_MULT);
-          player.vx = hitLeft ? bounced : -bounced;
-          player.facingRight = hitLeft;
-        } else if (player.x < leftWall) {
-          player.x = leftWall;
-        } else if (player.x > rightWall) {
-          player.x = rightWall;
-        }
-
-        player.isGrounded = false;
-        if (player.vy > 0 && state.rocketFlightTimer <= 0) {
-          for (const plat of platformsRef.current) {
-            if (plat.isCracked || plat.isCrumbling) continue;
-
-            if (
-              player.x + player.width > plat.x &&
-              player.x < plat.x + plat.width &&
-              playerFeet >= plat.y &&
-              prevFeet <= plat.y + plat.height + Math.max(player.vy, 1)
-            ) {
-              player.y = plat.y - player.height;
-              player.isGrounded = true;
-              player.isFlipping = false;
-              player.rotation = 0;
-              player.glowTier = 0;
-
-              const floorsJumped = Math.max(
-                0,
-                Math.floor((player.startJumpY - player.y) / FLOOR_HEIGHT)
-              );
-
-              if (plat.type === 'normal' && plat.floor !== 0) {
-                plat.landCount += 1;
-                if (plat.landCount >= NORMAL_TILE_MAX_LANDS && !plat.isCrumbling) {
-                  sound.playPlatformBreak();
-                  for (const below of platformsRef.current) {
-                    if (below.floor <= plat.floor && !below.isCrumbling) {
-                      below.isCrumbling = true;
-                      below.crumbleTimer = CRUMBLE_DURATION;
-                    }
-                  }
-                }
-              }
-
-              if (floorsJumped >= 2) {
-                gauge.comboCount += floorsJumped;
-                gauge.value = Math.min(gauge.max, gauge.value + floorsJumped * COMBO_GAIN_PER_FLOOR);
-                gauge.labelText = evaluateComboText(floorsJumped);
-                gauge.displayTimer = COMBO_LABEL_FRAMES;
-                state.combo = gauge.comboCount;
-                if (gauge.comboCount > state.maxCombo) {
-                  state.maxCombo = gauge.comboCount;
-                }
-                const bonusPoints = floorsJumped * 150 * gauge.comboCount;
-                state.score += bonusPoints;
-                triggerComboPopup(
-                  `${gauge.labelText} +${bonusPoints}`,
-                  bonusPoints,
-                  player.x,
-                  player.y - state.cameraY
-                );
-                sound.playCombo(floorsJumped);
-              } else if (floorsJumped <= 1) {
-                gauge.value = Math.max(0, gauge.value - COMBO_LOSS_SMALL_JUMP);
-                if (gauge.value === 0) {
-                  gauge.comboCount = 0;
-                  state.combo = 0;
-                }
-                if (plat.floor > state.lastLandedFloor) {
-                  state.score += 10;
-                }
-              }
-
-              state.lastLandTime = state.timeElapsed;
-              state.lastLandedFloor = plat.floor;
-              if (plat.floor > state.maxFloorReached) {
-                state.maxFloorReached = plat.floor;
-                state.currentFloor = plat.floor;
-              }
-
-              if (plat.type === 'rocket') {
-                sound.playRocketLaunch();
-                state.score += 2000;
-                state.rocketFlightTimer = 1.35;
-                player.vy = -23.5;
-                player.isGrounded = false;
-                player.isFlipping = true;
-                player.flipRate = FLIP_DEG_FAST;
-                player.glowTier = 2;
-                player.startJumpY = player.y;
-                addParticles(plat.x + plat.width / 2, plat.y, '#06b6d4', 8, true);
-                addParticles(plat.x + plat.width / 2, plat.y, '#ec4899', 6, true);
-                addParticles(plat.x + plat.width / 2, plat.y, '#fbbf24', 6, true);
-                triggerComboPopup('NITRO! +2000', 2000, player.x, player.y - state.cameraY, '#06b6d4');
-              } else if (plat.type === 'spring') {
-                player.vy = -17.8;
-                player.isGrounded = false;
-                player.isFlipping = true;
-                player.flipRate = FLIP_DEG_PER_FRAME;
-                player.glowTier = 1;
-                player.startJumpY = player.y;
-                sound.playSuperJump(3);
-                addParticles(player.x + player.width / 2, plat.y, '#f59e0b', 16);
-                triggerComboPopup('SUPER JUMP!', 300, player.x, player.y - state.cameraY, '#eab308');
-              } else if (plat.type === 'vanishing') {
-                plat.isCracked = true;
-                sound.playPlatformBreak();
-                addParticles(plat.x + plat.width / 2, playerFeet, '#ef4444', 12, false, true);
-                addParticles(plat.x + plat.width * 0.25, playerFeet, '#f97316', 8, false, true);
-                addParticles(plat.x + plat.width * 0.75, playerFeet, '#7f1d1d', 8, false, true);
-                applySpeedJump(false);
-              } else {
-                applySpeedJump(true);
-              }
-
-              break;
-            }
-          }
-        }
-
-        const playerFloorEst = Math.max(0, Math.round((GROUND_Y - player.y) / FLOOR_GAP));
-        while (nextFloorRef.current <= playerFloorEst + LIVE_FLOOR_AHEAD) {
-          const prevPlat = platformsRef.current.find((p) => p.floor === nextFloorRef.current - 1) ?? null;
-          platformsRef.current.push(createFloorPlatform(nextFloorRef.current, prevPlat));
-          nextFloorRef.current += 1;
-        }
-
-        const cullY = state.cameraY + canvasHeight + 50;
-        platformsRef.current = platformsRef.current.filter((plat) => {
-          if (plat.isCracked) return false;
-          if (plat.isCrumbling) {
-            plat.crumbleTimer -= 1;
-            if (plat.crumbleTimer <= 0) {
-              addParticles(plat.x + plat.width / 2, plat.y, '#ef4444', 10, false, true);
-              return false;
-            }
-          }
-          return plat.y < cullY;
-        });
-
-        const targetCamY = Math.min(0, player.y - canvasHeight * 0.42);
-        if (targetCamY < state.cameraY) {
-          state.cameraY += (targetCamY - state.cameraY) * 0.16;
-        }
-
-        const liquidTopWorld = state.cameraY + canvasHeight - LIQUID_HEIGHT;
-        if (player.y + player.height * 0.45 > liquidTopWorld) {
-          state.isPlaying = false;
-          setIsPlaying(false);
-          sound.playGameOver();
-          onGameOver(state.score, state.maxFloorReached, state.maxCombo);
+        if (world.player.isRocketFlying) {
+          const p = world.player;
+          addParticles(p.x + 8, p.y + p.height, S2S.yellow, 2, true);
+          addParticles(p.x + p.width - 8, p.y + p.height, S2S.white, 2, true);
+          addParticles(p.x + p.width / 2, p.y + p.height + 4, S2S.yellow, 2, true);
         }
       }
       if (physicsSteps >= MAX_PHYSICS_STEPS) {
@@ -954,131 +517,105 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
       if (physicsSteps > 0 && time - lastHudMs > 80) {
         lastHudMs = time;
-        setCurrentScore(Math.round(state.score));
-        setCurrentFloor(state.maxFloorReached);
+        setCurrentScore(Math.round(world.score));
+        setCurrentFloor(world.maxFloorReached);
       }
 
       const visualScale = Math.min(frameDt * 60, 2.5);
+      const player = world.player;
+      const state = world;
 
       // 2. RENDER CANVAS GRAPHICS
       ctx.clearRect(0, 0, canvasWidth, canvasHeight);
 
-      // Background Tower Gradient
-      const bgGrad = ctx.createLinearGradient(0, 0, 0, canvasHeight);
-      bgGrad.addColorStop(0, '#040406');
-      bgGrad.addColorStop(0.5, '#0c0c10');
-      bgGrad.addColorStop(1, '#040406');
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, canvasWidth, canvasHeight);
-
-      // Background Grid lines
-      ctx.strokeStyle = 'rgba(34, 197, 94, 0.04)';
-      ctx.lineWidth = 1;
-      for (let gy = 0; gy < canvasHeight; gy += 30) {
-        ctx.beginPath();
-        ctx.moveTo(18, gy);
-        ctx.lineTo(canvasWidth - 18, gy);
-        ctx.stroke();
-      }
-
-      // Tower Side Walls
-      const wallGrad = ctx.createLinearGradient(0, 0, 18, 0);
-      wallGrad.addColorStop(0, '#22c55e');
-      wallGrad.addColorStop(0.3, '#15803d');
-      wallGrad.addColorStop(1, '#09090b');
-      ctx.fillStyle = wallGrad;
-      ctx.fillRect(0, 0, 18, canvasHeight);
-
-      const rightWallGrad = ctx.createLinearGradient(canvasWidth - 18, 0, canvasWidth, 0);
-      rightWallGrad.addColorStop(0, '#09090b');
-      rightWallGrad.addColorStop(0.7, '#15803d');
-      rightWallGrad.addColorStop(1, '#22c55e');
-      ctx.fillStyle = rightWallGrad;
-      ctx.fillRect(canvasWidth - 18, 0, 18, canvasHeight);
+      // Background: blue paper that darkens to black as the climb progresses
+      const alt = altitude01(world.maxFloorReached);
+      const reducedMotion =
+        typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const wallStyle = drawBackground(ctx, canvasWidth, canvasHeight, state.cameraY, alt, time, reducedMotion);
+      drawWalls(ctx, canvasWidth, canvasHeight, WALL_THICKNESS, wallStyle.color);
 
       // Save context for camera transformation
       ctx.save();
       ctx.translate(0, -state.cameraY);
 
-      // TARGET RECORD MARKERS (Clean typography, no emojis)
+      // TARGET RECORD MARKERS
+      const drawChip = (text: string, x: number, y: number, fill: string, color: string) => {
+        ctx.save();
+        ctx.font = `900 11px ${FONT_DISPLAY}`;
+        const tw = ctx.measureText(text.toUpperCase()).width;
+        ctx.translate(x, y);
+        ctx.rotate((-2 * Math.PI) / 180);
+        ctx.fillStyle = S2S.ink;
+        ctx.fillRect(-1, -14, tw + 14, 20);
+        ctx.fillStyle = fill;
+        ctx.fillRect(1, -12, tw + 10, 16);
+        ctx.fillStyle = color;
+        ctx.textAlign = 'left';
+        ctx.fillText(text.toUpperCase(), 6, 0);
+        ctx.restore();
+      };
+
       if (user && user.maxFloor > 0) {
-        const pbY = floorWorldY(user.maxFloor);
-        ctx.strokeStyle = '#4ade80';
-        ctx.lineWidth = 1.5;
+        const pbY = estimateFloorY(user.maxFloor);
+        ctx.strokeStyle = S2S.white;
+        ctx.lineWidth = 2;
         ctx.setLineDash([8, 4]);
         ctx.beginPath();
         ctx.moveTo(18, pbY);
         ctx.lineTo(canvasWidth - 18, pbY);
         ctx.stroke();
         ctx.setLineDash([]);
-
-        ctx.fillStyle = '#4ade80';
-        ctx.font = 'bold 11px sans-serif';
-        ctx.fillText(`Lični Rekord: L${user.maxFloor}`, 24, pbY - 6);
+        drawChip(`Lični rekord: L${user.maxFloor}`, 26, pbY - 8, S2S.blue, S2S.white);
       }
 
       if (globalTopScore > 0) {
         const topFloorApprox = Math.round(globalTopScore / 170);
-        const topY = floorWorldY(topFloorApprox);
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 1.5;
+        const topY = estimateFloorY(topFloorApprox);
+        ctx.strokeStyle = S2S.yellow;
+        ctx.lineWidth = 2;
         ctx.setLineDash([6, 4]);
         ctx.beginPath();
         ctx.moveTo(18, topY);
         ctx.lineTo(canvasWidth - 18, topY);
         ctx.stroke();
         ctx.setLineDash([]);
-
-        ctx.fillStyle = '#facc15';
-        ctx.font = 'bold 11px sans-serif';
-        ctx.fillText(`Top #1 (${globalTopUser}): L${topFloorApprox}`, canvasWidth - 210, topY - 6);
+        drawChip(`Top #1 (${globalTopUser}): L${topFloorApprox}`, canvasWidth - 230, topY - 8, S2S.yellow, S2S.ink);
       }
 
-      // DRAW PLATFORMS as whole tile sprites
-      const tileImages = tileImagesRef.current;
-      for (const plat of platformsRef.current) {
+      // DRAW PLATFORMS (cap | filler | emblem | filler | cap, never squashed)
+      for (const plat of world.platforms) {
         if (plat.isCracked) continue;
-        if (plat.y < state.cameraY - TILE_SIZE || plat.y > state.cameraY + canvasHeight + TILE_SIZE) continue;
+        if (plat.y < state.cameraY - TILE_SIZE * 2 || plat.y > state.cameraY + canvasHeight + TILE_SIZE) continue;
 
-        const img = tileImages?.[plat.type];
-        const pulse = Math.sin(time * 0.008 + (plat.pulsePhase || 0)) * 0.25 + 0.75;
+        const pulse = Math.sin(time * 0.008 + (plat.pulsePhase || 0)) * 0.5 + 0.5;
         const crumblingBlink = plat.isCrumbling && Math.floor(plat.crumbleTimer / 4) % 2 === 0;
 
         ctx.save();
         if (plat.isCrumbling) {
           ctx.globalAlpha = crumblingBlink ? 0.35 : 0.9;
         }
-        if (plat.type === 'rocket') {
-          ctx.shadowColor = '#38bdf8';
-          ctx.shadowBlur = 10 * pulse;
-        } else if (plat.type === 'spring') {
-          ctx.shadowColor = '#eab308';
-          ctx.shadowBlur = 8 * pulse;
-        }
 
-        const count = plat.tiles || Math.round(plat.width / TILE_SIZE);
-        if (img && img.complete && img.naturalWidth > 0) {
-          for (let i = 0; i < count; i++) {
-            const tx = plat.x + i * TILE_SIZE;
-            ctx.save();
-            ctx.beginPath();
-            ctx.roundRect(tx, plat.y, TILE_SIZE, TILE_SIZE, TILE_CORNER_RADIUS);
-            ctx.clip();
-            ctx.drawImage(img, tx, plat.y, TILE_SIZE, TILE_SIZE);
-            ctx.restore();
-          }
-        } else {
-          ctx.beginPath();
-          ctx.roundRect(plat.x, plat.y, plat.width, plat.height, TILE_CORNER_RADIUS);
+        if (!drawPlatform(ctx, plat.type, plat.x, plat.y, plat.width)) {
           ctx.fillStyle =
             plat.type === 'rocket'
-              ? '#2563eb'
+              ? S2S.blue
               : plat.type === 'spring'
-                ? '#eab308'
+                ? S2S.yellow
                 : plat.type === 'vanishing'
-                  ? '#dc2626'
-                  : '#16a34a';
-          ctx.fill();
+                  ? S2S.yellowWarm
+                  : S2S.white;
+          ctx.fillRect(plat.x, plat.y, plat.width, plat.height);
+          ctx.strokeStyle = S2S.ink;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(plat.x, plat.y, plat.width, plat.height);
+        }
+
+        if ((plat.type === 'rocket' || plat.type === 'spring') && !reducedMotion) {
+          ctx.globalAlpha = 0.35 + pulse * 0.5;
+          ctx.strokeStyle = S2S.yellow;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(plat.x - 2, plat.y - 2, plat.width + 4, plat.height + 4);
         }
         ctx.restore();
       }
@@ -1120,128 +657,198 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         ctx.restore();
       }
 
-      // DRAW GUARANA OWL AVATAR HEAD ONLY
-      const p = playerRef.current;
-      const charAvatar = p.avatar || 'guarana-original';
-      const avatarImg = getAvatarImage(charAvatar);
+      // DRAW PLAYER SKIN
+      const p = player;
+      const skin = getSkin(p.avatar);
+      const skinImg = getSkinImage(p.avatar);
+      const outlineW = p.isRocketFlying
+        ? 4
+        : p.glowTier >= 2
+          ? 3
+          : p.glowTier >= 1 || Math.abs(p.vx) > GAME.PLAYER.maxSpeed || p.isFlipping
+            ? 2
+            : 0;
 
       ctx.save();
-      ctx.translate(p.x + p.width / 2, p.y + p.height / 2);
+      const pivotY = p.y + p.height * 0.6;
+      ctx.translate(p.x + p.width / 2, pivotY);
       if (p.rotation) {
         ctx.rotate((p.rotation * Math.PI) / 180);
       }
-
-      if (p.isRocketFlying) {
-        ctx.shadowColor = '#06b6d4';
-        ctx.shadowBlur = 18;
-      } else if (p.glowTier >= 2) {
-        ctx.shadowColor = '#f43f5e';
-        ctx.shadowBlur = 20;
-      } else if (p.glowTier >= 1 || Math.abs(p.vx) > MAX_BASE_SPEED) {
-        ctx.shadowColor = '#facc15';
-        ctx.shadowBlur = 16;
-      } else if (p.isFlipping) {
-        ctx.shadowColor = '#f97316';
-        ctx.shadowBlur = 12;
-      }
-
       if (!p.facingRight) {
         ctx.scale(-1, 1);
       }
 
-      if (avatarImg.complete && avatarImg.naturalWidth > 0) {
-        ctx.drawImage(avatarImg, -p.width / 2, -p.height / 2, p.width, p.height);
+      if (skinImg.complete && skinImg.naturalWidth > 0) {
+        const fit = Math.min((p.height * 1.15) / skin.height, (p.width * 1.15) / skin.width);
+        const dw = skin.width * fit;
+        const dh = skin.height * fit;
+        const dx = -dw / 2;
+        const dy = p.y + p.height - pivotY - dh;
+        if (outlineW > 0) {
+          ctx.shadowColor = S2S.yellow;
+          ctx.shadowBlur = 0;
+          for (const [ox, oy] of [[-outlineW, 0], [outlineW, 0], [0, -outlineW], [0, outlineW]]) {
+            ctx.shadowOffsetX = ox;
+            ctx.shadowOffsetY = oy;
+            ctx.drawImage(skinImg, dx, dy, dw, dh);
+          }
+          ctx.shadowColor = 'transparent';
+          ctx.shadowOffsetX = 0;
+          ctx.shadowOffsetY = 0;
+        }
+        ctx.drawImage(skinImg, dx, dy, dw, dh);
       } else {
-        ctx.fillStyle = '#09090b';
-        ctx.beginPath();
-        ctx.arc(0, 0, p.width / 2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#22c55e';
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
+        const fy = p.y + p.height - pivotY - p.height;
+        ctx.fillStyle = S2S.blue;
+        ctx.fillRect(-p.width / 2, fy, p.width, p.height);
+        ctx.strokeStyle = S2S.ink;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(-p.width / 2, fy, p.width, p.height);
       }
 
       ctx.restore(); // player sprite
 
       ctx.restore(); // camera
 
+      const outlinedText = (text: string, x: number, y: number, fill: string, strokeW = 4) => {
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = strokeW;
+        ctx.strokeStyle = S2S.ink;
+        ctx.strokeText(text, x, y);
+        ctx.fillStyle = fill;
+        ctx.fillText(text, x, y);
+      };
+
+      // DEATH TIDE: yellow mass with a black zigzag edge
       const liquidTopY = canvasHeight - LIQUID_HEIGHT;
       const liquidGrad = ctx.createLinearGradient(0, liquidTopY, 0, canvasHeight);
-      liquidGrad.addColorStop(0, 'rgba(16, 185, 129, 0.94)');
-      liquidGrad.addColorStop(0.25, 'rgba(5, 150, 105, 0.96)');
-      liquidGrad.addColorStop(0.65, 'rgba(6, 78, 59, 0.98)');
-      liquidGrad.addColorStop(1, '#022c22');
+      liquidGrad.addColorStop(0, S2S.yellow);
+      liquidGrad.addColorStop(0.35, S2S.yellowWarm);
+      liquidGrad.addColorStop(1, S2S.yellowDeep);
       ctx.fillStyle = liquidGrad;
 
+      const tooth = 18;
+      const depth = 10;
+      const shift = reducedMotion ? 0 : (time * 0.03) % (tooth * 2);
+      const clampX = (x: number) => Math.max(WALL_THICKNESS, Math.min(canvasWidth - WALL_THICKNESS, x));
       ctx.beginPath();
-      ctx.moveTo(18, canvasHeight);
-      ctx.lineTo(18, liquidTopY);
-      for (let x = 18; x <= canvasWidth - 18; x += 6) {
-        const wave =
-          Math.sin(time * 0.005 + x * 0.035) * 5 +
-          Math.sin(time * 0.009 + x * 0.06) * 2.5;
-        ctx.lineTo(x, liquidTopY + wave);
+      ctx.moveTo(WALL_THICKNESS, canvasHeight);
+      ctx.lineTo(WALL_THICKNESS, liquidTopY);
+      for (let i = -2; i * tooth <= canvasWidth + tooth * 2; i++) {
+        const tx = WALL_THICKNESS + i * tooth + shift;
+        const ty = liquidTopY + (Math.abs(i) % 2 === 0 ? -depth : 0);
+        ctx.lineTo(clampX(tx), ty);
       }
-      ctx.lineTo(canvasWidth - 18, canvasHeight);
+      ctx.lineTo(canvasWidth - WALL_THICKNESS, canvasHeight);
       ctx.closePath();
       ctx.fill();
-
-      ctx.strokeStyle = '#a3e635';
-      ctx.lineWidth = 4;
-      ctx.shadowColor = '#84cc16';
-      ctx.shadowBlur = 12;
-      ctx.stroke();
-      ctx.shadowBlur = 0;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
-      ctx.lineWidth = 1.5;
+      ctx.lineJoin = 'miter';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = S2S.ink;
       ctx.stroke();
 
       for (const b of toxicBubblesRef.current) {
         const bY = liquidTopY + b.relY;
         const bX = b.x + Math.sin(b.phase) * 4;
         if (bY < liquidTopY || bY > canvasHeight) continue;
+        ctx.fillStyle = `rgba(255, 255, 255, ${b.alpha * 0.8})`;
+        ctx.fillRect(bX - b.size / 2, bY - b.size / 2, b.size, b.size);
+      }
+
+      // COMBO GAUGE: a fizzy energy drink that drains as the combo timer runs out
+      const overlayGauge = state.comboGauge;
+      const gW = 24;
+      const gH = 150;
+      const gX = canvasWidth - WALL_THICKNESS - gW - 10;
+      const gY = 54;
+      const glass = (dx: number, dy: number, inset: number) => {
+        ctx.beginPath();
+        ctx.moveTo(gX - 3 + dx + inset, gY + dy + inset);
+        ctx.lineTo(gX + gW + 3 + dx - inset, gY + dy + inset);
+        ctx.lineTo(gX + gW - 1 + dx - inset, gY + gH + dy - inset);
+        ctx.lineTo(gX + 1 + dx + inset, gY + gH + dy - inset);
+        ctx.closePath();
+      };
+      glass(3, 3, 0);
+      ctx.fillStyle = S2S.blueDark;
+      ctx.fill();
+      glass(0, 0, 0);
+      ctx.fillStyle = S2S.ink;
+      ctx.fill();
+      glass(0, 0, 3);
+      ctx.fillStyle = S2S.white;
+      ctx.fill();
+
+      const level = Math.max(0, Math.min(1, overlayGauge.value / overlayGauge.max));
+      if (level > 0) {
         ctx.save();
-        ctx.fillStyle = `rgba(163, 230, 53, ${b.alpha * 0.65})`;
+        glass(0, 0, 3);
+        ctx.clip();
+
+        const surfaceY = gY + gH - level * gH;
+        const liquid = ctx.createLinearGradient(0, surfaceY, 0, gY + gH);
+        liquid.addColorStop(0, S2S.yellow);
+        liquid.addColorStop(0.4, S2S.yellowWarm);
+        liquid.addColorStop(1, S2S.yellowDeep);
+
+        const tooth = 6;
+        const shift = reducedMotion ? 0 : (time * 0.02) % (tooth * 2);
         ctx.beginPath();
-        ctx.arc(bX, bY, b.size, 0, Math.PI * 2);
+        ctx.moveTo(gX - 6, gY + gH + 4);
+        ctx.lineTo(gX - 6, surfaceY);
+        for (let i = -2; gX - 6 + i * tooth <= gX + gW + 6 + tooth * 2; i++) {
+          const tx = gX - 6 + i * tooth + shift;
+          const ty = surfaceY + (Math.abs(i) % 2 === 0 ? -3 : 0);
+          ctx.lineTo(tx, ty);
+        }
+        ctx.lineTo(gX + gW + 6, gY + gH + 4);
+        ctx.closePath();
+        ctx.fillStyle = liquid;
         ctx.fill();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-        ctx.beginPath();
-        ctx.arc(bX - b.size * 0.3, bY - b.size * 0.3, b.size * 0.35, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.lineJoin = 'miter';
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = S2S.ink;
+        ctx.stroke();
+
+        // fizz: bubbles rise through the liquid only
+        const bt = reducedMotion ? 0 : time;
+        for (let i = 0; i < 10; i++) {
+          const speed = 0.02 + (i % 3) * 0.012;
+          const by = gY + gH - ((bt * speed + i * 31) % gH);
+          if (by < surfaceY + 3) continue;
+          const bx = gX + 4 + (((i * 53) % 100) / 100) * (gW - 8) + Math.sin(bt * 0.004 + i) * 1.5;
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.beginPath();
+          ctx.arc(bx, by, 1.2 + (i % 3) * 0.7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // gloss strip
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.fillRect(gX + 3, surfaceY + 4, 3, Math.max(0, gY + gH - surfaceY - 8));
         ctx.restore();
       }
 
-      const overlayGauge = state.comboGauge;
-      const barWidth = 12;
-      const barHeight = 140;
-      const barX = canvasWidth - 22;
-      const barY = 48;
-      ctx.fillStyle = 'rgba(24, 24, 27, 0.85)';
-      ctx.fillRect(barX - 3, barY - 3, barWidth + 6, barHeight + 6);
-      ctx.fillStyle = '#3f3f46';
-      ctx.fillRect(barX, barY, barWidth, barHeight);
-      const fillHeight = (overlayGauge.value / overlayGauge.max) * barHeight;
-      ctx.fillStyle = overlayGauge.value > 70 ? '#ef4444' : overlayGauge.value > 50 ? '#f97316' : '#eab308';
-      ctx.fillRect(barX, barY + barHeight - fillHeight, barWidth, fillHeight);
-      ctx.strokeStyle = '#facc15';
-      ctx.strokeRect(barX, barY, barWidth, barHeight);
-      ctx.fillStyle = '#facc15';
-      ctx.font = '900 9px sans-serif';
+      ctx.font = `900 10px ${FONT_DISPLAY}`;
       ctx.textAlign = 'center';
-      ctx.fillText('COMBO', barX + barWidth / 2, barY - 8);
-
-      if (overlayGauge.displayTimer > 0 && overlayGauge.labelText) {
-        ctx.fillStyle = '#f97316';
-        ctx.font = 'italic 900 26px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.shadowColor = '#000';
-        ctx.shadowBlur = 10;
-        ctx.fillText(`${overlayGauge.labelText} +${overlayGauge.comboCount}`, canvasWidth / 2, 86);
-        ctx.shadowBlur = 0;
+      outlinedText('COMBO', gX + gW / 2, gY - 10, S2S.white, 3);
+      if (overlayGauge.comboCount > 0) {
+        ctx.font = `900 14px ${FONT_DISPLAY}`;
+        outlinedText(`x${overlayGauge.comboCount}`, gX + gW / 2, gY + gH + 18, S2S.yellow, 4);
       }
 
-      // COMBO POPUPS (Clean typography, no emojis)
+      if (overlayGauge.displayTimer > 0 && overlayGauge.labelText) {
+        ctx.save();
+        ctx.translate(canvasWidth / 2, 86);
+        ctx.rotate((-3 * Math.PI) / 180);
+        ctx.font = `900 28px ${FONT_DISPLAY}`;
+        ctx.textAlign = 'center';
+        outlinedText(`${overlayGauge.labelText} +${overlayGauge.comboCount}`.toUpperCase(), 0, 0, S2S.yellow, 5);
+        ctx.restore();
+      }
+
+      // COMBO POPUPS
       for (let i = comboPopupsRef.current.length - 1; i >= 0; i--) {
         const popup = comboPopupsRef.current[i];
         popup.y -= 1.2 * visualScale;
@@ -1256,30 +863,49 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         ctx.save();
         ctx.globalAlpha = popup.alpha;
         ctx.translate(popup.x, popup.y);
+        ctx.rotate((-3 * Math.PI) / 180);
         ctx.scale(popup.scale, popup.scale);
-
-        ctx.fillStyle = popup.color || '#facc15';
-        ctx.font = '900 18px sans-serif';
+        ctx.font = `900 20px ${FONT_DISPLAY}`;
         ctx.textAlign = 'center';
-        ctx.shadowColor = '#000000';
-        ctx.shadowBlur = 8;
-        ctx.fillText(popup.text, 0, 0);
-
+        outlinedText(popup.text.toUpperCase(), 0, 0, popup.color || S2S.yellow, 4);
         ctx.restore();
       }
 
       // PAUSE OVERLAY
-      if (state.isPaused) {
-        ctx.fillStyle = 'rgba(5, 5, 5, 0.85)';
+      if (flow.isPaused) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
         ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
-        ctx.fillStyle = '#22c55e';
-        ctx.font = '900 28px sans-serif';
+        ctx.save();
+        ctx.translate(canvasWidth / 2, canvasHeight / 2 - 15);
+        ctx.rotate((-3 * Math.PI) / 180);
+        ctx.font = `900 40px ${FONT_DISPLAY}`;
         ctx.textAlign = 'center';
-        ctx.fillText('PAUZIRANO', canvasWidth / 2, canvasHeight / 2 - 15);
-        ctx.font = 'bold 13px sans-serif';
-        ctx.fillStyle = '#a1a1aa';
-        ctx.fillText('[P] NASTAVI', canvasWidth / 2, canvasHeight / 2 + 15);
+        outlinedText('PAUZIRANO', 0, 0, S2S.yellow, 6);
+        ctx.restore();
+      }
+
+      if (debugRef.current) {
+        const info = world.getDebugInfo();
+        const lines = [
+          `vx ${info.velocityX.toFixed(1)} (${(info.velocityX / 60).toFixed(2)} f)`,
+          `vy ${info.velocityY.toFixed(1)} (${(info.velocityY / 60).toFixed(2)} f)`,
+          `grounded ${info.grounded ? 'yes' : 'no'}`,
+          `combo ${info.combo}  timer ${info.comboTimer.toFixed(2)}s`,
+          `platform ${info.currentPlatform ?? '-'}`,
+          `cameraY ${info.cameraY.toFixed(1)}`,
+          `platforms ${info.activePlatforms}`,
+        ];
+        ctx.save();
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+        ctx.fillRect(22, 44, 220, 128);
+        ctx.fillStyle = S2S.yellow;
+        ctx.font = `700 11px ${FONT_BODY}`;
+        ctx.textAlign = 'left';
+        lines.forEach((line, i) => {
+          ctx.fillText(line, 30, 64 + i * 16);
+        });
+        ctx.restore();
       }
 
       animationFrameId = requestAnimationFrame(loop);
@@ -1292,54 +918,61 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     };
   }, [onGameOver, user, globalTopScore, globalTopUser]);
 
+  const iconBtn =
+    'p-2 sm:p-2.5 bg-white text-s2s-ink border-[3px] border-s2s-ink shadow-[3px_3px_0_var(--color-s2s-blue-dark)] hover:bg-s2s-yellow transition-colors active:translate-x-[2px] active:translate-y-[2px] active:shadow-none s2s-focus flex items-center gap-1';
+
+  const dpadBtn =
+    'pointer-events-auto s2s-plate s2s-plate--k h-[4.75rem] w-[4.75rem] select-none touch-none [--plate-bg:var(--color-s2s-yellow)]';
+
+  const dpadPress = (active: boolean): React.CSSProperties => ({
+    transform: active ? 'scale(0.9)' : 'scale(1)',
+    transition: 'transform 70ms ease-out',
+  });
+
   return (
-    <div className="flex flex-col w-full h-full min-h-0 min-w-0 overflow-hidden bg-[#070709]">
+    <div className="flex flex-col w-full h-full min-h-0 min-w-0 overflow-hidden bg-s2s-blue font-body">
       {/* Game Header Stats Bar */}
-      <div className="w-full bg-zinc-950 border-b-2 border-lime-500/40 px-2 py-1.5 sm:px-4 sm:py-2 flex items-center justify-between gap-2 min-w-0 shadow-2xl text-white shrink-0 pt-[max(0.375rem,env(safe-area-inset-top))]">
-        <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
-          <div className="bg-black/90 border border-lime-500/40 px-2 py-1 sm:px-3 sm:py-1.5 rounded-2xl shadow-inner">
-            <span className="text-[9px] sm:text-[10px] text-lime-400 block font-black uppercase tracking-wider">REZULTAT</span>
-            <span className="text-base sm:text-xl font-black text-lime-400 font-mono tracking-tight tabular-nums">{currentScore}</span>
+      <div className="w-full bg-s2s-blue border-b-[3px] border-s2s-ink px-2 py-2 sm:px-4 sm:py-2.5 flex items-center justify-between gap-2 min-w-0 text-white shrink-0 pt-[max(0.5rem,env(safe-area-inset-top))]">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="s2s-plate s2s-tilt-a">
+            <div className="s2s-plate-in px-3 py-1 sm:px-4 sm:py-1.5">
+              <span className="text-[9px] sm:text-[10px] text-s2s-blue block font-display font-black uppercase tracking-wider">REZULTAT</span>
+              <span className="text-base sm:text-xl font-display font-black tracking-tight tabular-nums">{currentScore}</span>
+            </div>
           </div>
 
-          <div className="bg-black/90 border border-yellow-500/40 px-2 py-1 sm:px-3 sm:py-1.5 rounded-2xl shadow-inner">
-            <span className="text-[9px] sm:text-[10px] text-yellow-400 block font-black uppercase tracking-wider">SPRAT</span>
-            <span className="text-base sm:text-xl font-black text-yellow-400 font-mono tracking-tight">L{currentFloor}</span>
+          <div className="s2s-plate s2s-plate--y s2s-tilt-b">
+            <div className="s2s-plate-in px-3 py-1 sm:px-4 sm:py-1.5">
+              <span className="text-[9px] sm:text-[10px] text-s2s-blue block font-display font-black uppercase tracking-wider">SPRAT</span>
+              <span className="text-base sm:text-xl font-display font-black tracking-tight">L{currentFloor}</span>
+            </div>
           </div>
         </div>
 
         {/* Game Controls */}
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           {onExitToMenu && (
-            <button
-              onClick={onExitToMenu}
-              className="p-2 sm:p-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors border border-zinc-700 active:scale-95 flex items-center space-x-1"
-              title="Povratak u glavni meni"
-            >
-              <Home className="w-4 h-4" />
-              <span className="text-xs font-bold hidden sm:inline">Meni</span>
+            <button onClick={onExitToMenu} className={iconBtn} title="Povratak u glavni meni">
+              <Home className="w-4 h-4" strokeWidth={3} />
+              <span className="text-xs font-display font-black uppercase hidden sm:inline">Meni</span>
             </button>
           )}
 
-          <button
-            onClick={toggleMute}
-            className="p-2 sm:p-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 transition-colors border border-zinc-700 active:scale-95"
-            title={isMuted ? 'Uključi Zvuk' : 'Isključi Zvuk'}
-          >
-            {isMuted ? <VolumeX className="w-5 h-5 text-red-400" /> : <Volume2 className="w-5 h-5 text-lime-400" />}
+          <button onClick={toggleMute} className={iconBtn} title={isMuted ? 'Uključi Zvuk' : 'Isključi Zvuk'}>
+            {isMuted ? (
+              <VolumeX className="w-5 h-5 text-s2s-error" strokeWidth={3} />
+            ) : (
+              <Volume2 className="w-5 h-5 text-s2s-blue" strokeWidth={3} />
+            )}
           </button>
 
           {!isDesktop && (
             <button
               onClick={toggleTilt}
-              className={`p-2 sm:p-2.5 rounded-xl transition-colors border active:scale-95 ${
-                tiltEnabled
-                  ? 'bg-lime-500/20 border-lime-400 text-lime-300'
-                  : 'bg-zinc-900 border-zinc-700 text-zinc-400'
-              }`}
+              className={`${iconBtn} ${tiltEnabled ? '!bg-s2s-yellow' : ''}`}
               title={tiltEnabled ? 'Isključi tilt' : 'Uključi tilt'}
             >
-              <Compass className="w-5 h-5" />
+              <Compass className="w-5 h-5" strokeWidth={3} />
             </button>
           )}
 
@@ -1349,10 +982,14 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
                 setIsPaused((prev) => !prev);
                 gameStateRef.current.isPaused = !gameStateRef.current.isPaused;
               }}
-              className="p-2 sm:p-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 transition-colors border border-zinc-700 active:scale-95"
+              className={iconBtn}
               title={isPaused ? 'Nastavi igru' : 'Pauziraj igru'}
             >
-              {isPaused ? <Play className="w-5 h-5 text-lime-400" /> : <Pause className="w-5 h-5 text-yellow-400" />}
+              {isPaused ? (
+                <Play className="w-5 h-5 text-s2s-blue" strokeWidth={3} />
+              ) : (
+                <Pause className="w-5 h-5" strokeWidth={3} />
+              )}
             </button>
           )}
         </div>
@@ -1361,7 +998,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       {/* Main Canvas Container */}
       <div
         ref={stageRef}
-        className="relative flex-1 min-h-0 w-full bg-[#050506] overflow-hidden flex items-center justify-center"
+        className="relative flex-1 min-h-0 w-full bg-s2s-blue-dark overflow-hidden flex items-center justify-center"
       >
         <canvas
           ref={canvasRef}
@@ -1374,36 +1011,38 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
           }
         />
 
-        {/* Minimalist Overlay when game has not started (Clean, zero text clutter) */}
+        {/* Overlay when the game has not started */}
         {!isPlaying && (
-          <div className="absolute inset-0 bg-black/85 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-10 text-white">
+          <div className="absolute inset-0 bg-s2s-ink/75 flex flex-col items-center justify-center p-6 text-center z-10 text-white overflow-y-auto">
             <div className="mb-4">
-              <GuaranaAvatar avatarId={user?.avatar || 'guarana-original'} size={88} showGlow />
+              <SkinAvatar avatarId={user?.avatar || 'default'} size={96} showGlow />
             </div>
 
-            <h2 className="text-2xl sm:text-3xl font-black italic text-white mb-6 tracking-tight text-center">
-              GUARANA <span className="text-lime-400">NO SLEEP</span> CLIMB
+            <h2 className="font-display font-black uppercase text-3xl sm:text-4xl text-white mb-6 tracking-tight text-center s2s-tilt-a [-webkit-text-stroke:2px_#000] [paint-order:stroke_fill]">
+              <Brand>S2S</Brand> <span className="text-white">Climb</span>
             </h2>
 
             {user && (
-              <div className="bg-zinc-950/90 border border-zinc-800 rounded-2xl p-3 w-full max-w-xs mb-6 flex items-center justify-between text-left shadow-inner">
-                <div>
-                  <span className="text-[9px] text-zinc-500 font-black uppercase block">REKORD</span>
-                  <span className="text-base font-black text-lime-400 font-mono">{user.highScore.toLocaleString()}</span>
-                </div>
-                <div className="text-right">
-                  <span className="text-[9px] text-zinc-500 font-black uppercase block">SPRAT</span>
-                  <span className="text-base font-black text-yellow-400 font-mono">L{user.maxFloor}</span>
+              <div className="s2s-plate s2s-plate--y w-full max-w-xs mb-7 s2s-tilt-b">
+                <div className="s2s-plate-in p-3 flex items-center justify-between text-left">
+                  <div>
+                    <span className="text-[10px] text-s2s-blue-dark font-display font-black uppercase block">REKORD</span>
+                    <span className="text-lg font-display font-black">{user.highScore.toLocaleString()}</span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[10px] text-s2s-blue-dark font-display font-black uppercase block">SPRAT</span>
+                    <span className="text-lg font-display font-black">L{user.maxFloor}</span>
+                  </div>
                 </div>
               </div>
             )}
 
             <button
               onClick={startGame}
-              className="w-full max-w-xs bg-gradient-to-r from-lime-500 via-emerald-400 to-lime-400 hover:from-lime-400 hover:to-emerald-300 text-black font-black py-4 px-8 rounded-2xl shadow-[0_0_35px_rgba(34,197,94,0.45)] transition-all transform hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center space-x-2.5 text-lg uppercase tracking-wider"
+              aria-label="Započni igru"
+              className="w-full max-w-xs s2s-focus transition-transform duration-200 hover:-translate-y-0.5 hover:rotate-[-2deg] hover:[filter:drop-shadow(4px_4px_0_#FFD720)] active:translate-y-0.5"
             >
-              <Play className="w-6 h-6 fill-current" />
-              <span>ZAPOČNI IGRU</span>
+              <img src={`${import.meta.env.BASE_URL}ui/start-button.svg`} alt="Započni igru" className="w-full h-auto block" draggable={false} />
             </button>
           </div>
         )}
@@ -1413,11 +1052,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
             <button
               type="button"
               aria-label="Levo"
-              className={`pointer-events-auto flex h-[4.75rem] w-[4.75rem] items-center justify-center rounded-full border-2 select-none touch-none ${
-                heldDir === 'left'
-                  ? 'bg-lime-400 text-black border-lime-200 scale-95'
-                  : 'bg-black/55 text-lime-300 border-lime-400/50'
-              }`}
+              className={dpadBtn}
+              style={dpadPress(heldDir === 'left')}
               onContextMenu={(e) => e.preventDefault()}
               onPointerDown={(e) => {
                 e.preventDefault();
@@ -1428,16 +1064,15 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
               onPointerCancel={() => holdDir('left', false)}
               onLostPointerCapture={() => holdDir('left', false)}
             >
-              <ChevronLeft className="h-10 w-10" strokeWidth={3} />
+              <span className="s2s-plate-in h-full w-full flex items-center justify-center">
+                <ChevronLeft className="h-10 w-10" strokeWidth={4} />
+              </span>
             </button>
             <button
               type="button"
               aria-label="Desno"
-              className={`pointer-events-auto flex h-[4.75rem] w-[4.75rem] items-center justify-center rounded-full border-2 select-none touch-none ${
-                heldDir === 'right'
-                  ? 'bg-lime-400 text-black border-lime-200 scale-95'
-                  : 'bg-black/55 text-lime-300 border-lime-400/50'
-              }`}
+              className={dpadBtn}
+              style={dpadPress(heldDir === 'right')}
               onContextMenu={(e) => e.preventDefault()}
               onPointerDown={(e) => {
                 e.preventDefault();
@@ -1448,26 +1083,18 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
               onPointerCancel={() => holdDir('right', false)}
               onLostPointerCapture={() => holdDir('right', false)}
             >
-              <ChevronRight className="h-10 w-10" strokeWidth={3} />
+              <span className="s2s-plate-in h-full w-full flex items-center justify-center">
+                <ChevronRight className="h-10 w-10" strokeWidth={4} />
+              </span>
             </button>
           </div>
         )}
       </div>
 
-      {/* Sleek Control Bar below canvas */}
-      <div className="w-full bg-zinc-950 border-t-2 border-lime-500/40 px-3 py-2 sm:p-3 flex items-center justify-between gap-2 text-xs text-zinc-400 shadow-2xl shrink-0 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-        <div className="flex items-center space-x-2">
-          {isDesktop ? (
-            <Keyboard className="w-4 h-4 text-lime-400 shrink-0" />
-          ) : (
-            <Smartphone className="w-4 h-4 text-lime-400 shrink-0" />
-          )}
-          <span className="font-mono text-zinc-300">
-            {isDesktop ? '← → / A D' : tiltEnabled ? 'Strelice + Tilt' : 'Strelice levo / desno'}
-          </span>
-        </div>
-        <div className="flex items-center space-x-1.5 bg-lime-500/15 text-lime-400 px-2.5 py-1 rounded-xl border border-lime-500/30 font-black text-[10px] uppercase">
-          <Zap className="w-3 h-3 fill-lime-400" />
+      {/* Control hint bar below canvas */}
+      <div className="w-full bg-s2s-blue-dark border-t-[3px] border-s2s-ink px-3 py-2 sm:p-3 flex items-center justify-center gap-2 text-xs text-white shrink-0 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        <div className="flex items-center space-x-1.5 bg-s2s-yellow text-s2s-ink px-3 py-1 font-display font-black text-[10px] uppercase rotate-[2.2deg] [clip-path:polygon(4%_0,100%_0,96%_100%,0_100%)]">
+          <Zap className="w-3 h-3 fill-s2s-ink" />
           <span>AUTO JUMP</span>
         </div>
       </div>

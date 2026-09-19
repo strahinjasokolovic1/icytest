@@ -3,6 +3,8 @@ import { AuthModal } from './components/AuthModal';
 import { IcyTowerCanvas } from './components/IcyTowerCanvas';
 import { Leaderboard } from './components/Leaderboard';
 import { UserProfileCard } from './components/UserProfileCard';
+import { Viewport } from './components/Viewport';
+import { useFitViewport } from './lib/useFitViewport';
 import { GameOverModal } from './components/GameOverModal';
 import { User } from './types';
 import { fetchLeaderboard, fetchUserByCode } from './lib/gameClient';
@@ -12,7 +14,7 @@ const DEV_GUEST: User = {
   id: 'dev-guest',
   userCode: 'DEV-PLAY',
   username: 'Dev',
-  avatar: 'guarana-original',
+  avatar: 'default',
   highScore: 0,
   maxFloor: 0,
   maxCombo: 0,
@@ -148,12 +150,15 @@ export default function App() {
     fetchGlobalTop();
   };
 
+  const fit = useFitViewport();
+  const shell = (node: React.ReactNode) => <Viewport fit={fit}>{node}</Viewport>;
+
   if (!hasSupabaseConfig()) {
-    return (
-      <div className="min-h-screen bg-[#070709] flex items-center justify-center p-6 text-center text-white">
+    return shell(
+      <div className="h-full bg-s2s-blue flex items-center justify-center p-6 text-center text-white font-body">
         <div className="max-w-md space-y-3">
-          <p className="text-lime-400 font-black uppercase tracking-wider">Nedostaje konfiguracija</p>
-          <p className="text-sm text-zinc-400">
+          <p className="text-s2s-yellow font-display font-black uppercase tracking-wider text-2xl s2s-tilt-a [-webkit-text-stroke:2px_#000] [paint-order:stroke_fill]">Nedostaje konfiguracija</p>
+          <p className="text-sm text-white/90 font-bold">
             Konfiguracija za ovaj deploy nije učitana. Proveri environment variables na hostingu i uradi novi deploy.
           </p>
         </div>
@@ -162,11 +167,11 @@ export default function App() {
   }
 
   if (loadingUser) {
-    return (
-      <div className="min-h-screen bg-black flex items-center justify-center text-lime-400 font-mono text-sm">
+    return shell(
+      <div className="h-full bg-s2s-blue flex items-center justify-center text-white font-display text-sm">
         <div className="flex flex-col items-center space-y-3">
-          <div className="w-10 h-10 border-4 border-lime-500 border-t-transparent rounded-full animate-spin" />
-          <span className="font-bold tracking-wider">Učitavanje...</span>
+          <img src={`${import.meta.env.BASE_URL}decor/lightning-02.svg`} alt="" className="w-14 h-auto animate-pulse" />
+          <span className="font-black uppercase tracking-wider">Učitavanje...</span>
         </div>
       </div>
     );
@@ -174,33 +179,25 @@ export default function App() {
 
   // If user is not logged in, show dedicated standalone Authentication Screen
   if (!user) {
-    return <AuthModal onSuccess={handleAuthSuccess} />;
+    return shell(<AuthModal onSuccess={handleAuthSuccess} />);
   }
 
-  return (
-    <div
-      className={`min-h-screen bg-[#070709] text-white font-sans antialiased selection:bg-lime-500 selection:text-black ${
-        isGameActive ? 'flex flex-col overflow-hidden h-dvh p-0' : 'pb-10'
-      }`}
-    >
+  return shell(
+    <div className="h-full flex flex-col overflow-hidden bg-s2s-blue text-white font-body antialiased selection:bg-s2s-yellow selection:text-black">
       {/* Header (Hidden while in dedicated game mode) */}
       {!isGameActive && (
-        <header className="border-b-2 border-lime-500/40 bg-zinc-950/95 backdrop-blur-md sticky top-0 z-30">
-          <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
-            <img src="/branding/fonis.png" alt="FONIS" className="h-8 sm:h-10 w-auto object-contain" />
-            <img src="/branding/s2s.png" alt="S2S" className="h-10 sm:h-12 w-auto object-contain" />
+        <header className="bg-s2s-blue-dark shrink-0 z-30">
+          <div className="border-b-[3px] border-s2s-ink">
+            <div className={`max-w-[1000px] mx-auto px-4 flex items-center justify-between ${fit.scaled ? 'py-3' : 'py-2'}`}>
+              <img src={`${import.meta.env.BASE_URL}branding/fonis.svg`} alt="FONIS" className={`${fit.scaled ? 'h-14' : 'h-10'} w-auto object-contain`} />
+              <img src={`${import.meta.env.BASE_URL}branding/s2s.svg`} alt="S2S" className={`${fit.scaled ? 'h-16' : 'h-12'} w-auto object-contain`} />
+            </div>
           </div>
         </header>
       )}
 
       {/* Main Container */}
-      <main
-        className={`w-full ${
-          isGameActive
-            ? 'flex-1 min-h-0 flex flex-col max-w-none'
-            : 'max-w-7xl mx-auto px-4 pt-6 space-y-5'
-        }`}
-      >
+      <main className="w-full flex-1 min-h-0 flex flex-col">
         {/* Game Active Mode: Dedicated Game Screen */}
         {isGameActive ? (
           <div className="w-full flex-1 min-h-0 flex flex-col items-stretch animate-fade-in">
@@ -216,9 +213,13 @@ export default function App() {
           </div>
         ) : (
           /* Main Menu Layout: Start Game Hero Card (Left) + Leaderboard (Right) */
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          <div
+            className={`flex-1 min-h-0 w-full max-w-[1000px] mx-auto ${
+              fit.scaled ? 'flex flex-row gap-6 p-6' : 'flex flex-col gap-4 p-3 pb-6 overflow-y-auto'
+            }`}
+          >
             {/* Left Column: Start Game Hero Launcher */}
-            <div className="lg:col-span-7 flex flex-col">
+            <div className={fit.scaled ? 'w-[62%] min-h-0' : 'shrink-0'}>
               <UserProfileCard
                 user={user}
                 rank={userRank}
@@ -232,8 +233,8 @@ export default function App() {
             </div>
 
             {/* Right Column: Leaderboard */}
-            <div className="lg:col-span-5 flex flex-col h-full">
-              <Leaderboard currentUser={user} onRefresh={fetchGlobalTop} />
+            <div className={fit.scaled ? 'flex-1 min-w-0 min-h-0' : 'h-[340px] shrink-0'}>
+              <Leaderboard currentUser={user} currentRank={userRank} onRefresh={fetchGlobalTop} />
             </div>
           </div>
         )}

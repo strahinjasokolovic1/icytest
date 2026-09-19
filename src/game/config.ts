@@ -1,0 +1,107 @@
+/**
+ * Central gameplay constants. Values are in world pixels and seconds
+ * so the fixed 60 Hz step stays FPS-independent via deltaTime.
+ *
+ * Legacy arcade numbers were authored per 60 FPS frame; they are converted
+ * with * 60 (velocity) and * 3600 (acceleration / gravity).
+ */
+
+export const CANVAS_WIDTH = 480;
+export const CANVAS_HEIGHT = 640;
+export const LIQUID_HEIGHT = 100;
+export const TILE_SIZE = 32;
+export const PLAYER_SIZE = 48;
+export const WALL_THICKNESS = 18;
+export const PLAY_LEFT = 28;
+export const PLAY_RIGHT = CANVAS_WIDTH - 28;
+
+export const LIQUID_SURFACE_Y = CANVAS_HEIGHT - LIQUID_HEIGHT;
+export const GROUND_Y = LIQUID_SURFACE_Y - TILE_SIZE - 12;
+
+export const FIXED_DT = 1 / 60;
+export const MAX_PHYSICS_STEPS = 5;
+
+export const GAME = {
+  PLAYER: {
+    acceleration: 0.85 * 3600,
+    airAcceleration: 0.62 * 3600,
+    maxSpeed: 7 * 60,
+    speedCap: 16 * 60,
+    friction: 0.72 * 3600,
+    airFriction: 0.18 * 3600,
+    gravity: 0.5 * 3600,
+    jumpVelocity: -10 * 60,
+    jumpBoostK: 0.5,
+    jumpSuperK: 0.05 / 60,
+    size: PLAYER_SIZE,
+  },
+  WALL: {
+    bounceVelocity: 4.2 * 60,
+    bounceMultiplier: 1.18,
+    control: 1.15 * 60,
+    hitCooldown: 0.14,
+    minHitSpeed: 2.15 * 60,
+  },
+  COMBO: {
+    timeout: 2.6,
+    scoreMultiplier: 120,
+  },
+  PLATFORM: {
+    minWidth: TILE_SIZE * 3,
+    maxWidth: TILE_SIZE * 5,
+    lateMinWidth: TILE_SIZE * 2,
+    minVerticalGap: 92,
+    maxVerticalGap: 148,
+    minHorizontalGap: TILE_SIZE,
+    maxHorizontalShift: 220,
+    generationDistance: 28,
+    cleanupDistance: 80,
+    crumbleDuration: 36,
+    normalMaxLands: 3,
+  },
+  CAMERA: {
+    followThreshold: 0.42,
+    followSpeed: 0.16,
+  },
+  DIFFICULTY: {
+    increaseRate: 1 / 90,
+  },
+  ROCKET: {
+    duration: 0.54,
+    speed: -20.5 * 60,
+    launchSpeed: -23.5 * 60,
+    maxSpeed: 11.5 * 60,
+    score: 2000,
+  },
+  SPRING: {
+    velocity: -17.8 * 60,
+  },
+  VISUAL: {
+    flipDegPerFrame: 18,
+    flipDegFast: 32,
+    comboLabelFrames: 60,
+  },
+} as const;
+
+export function jumpImpulse(speedAbs: number): number {
+  const { jumpVelocity, jumpBoostK, jumpSuperK } = GAME.PLAYER;
+  return jumpVelocity - (jumpBoostK * speedAbs + jumpSuperK * speedAbs * speedAbs);
+}
+
+export function jumpHeightForSpeed(speedAbs: number): number {
+  const v = Math.abs(jumpImpulse(speedAbs));
+  return (v * v) / (2 * GAME.PLAYER.gravity);
+}
+
+export function difficulty01(floor: number): number {
+  return Math.max(0, Math.min(1, floor * GAME.DIFFICULTY.increaseRate));
+}
+
+export function evaluateComboText(comboCount: number): string {
+  if (comboCount >= 10) return 'HYPER!';
+  if (comboCount >= 8) return 'SUPER!';
+  if (comboCount >= 6) return 'GREAT!';
+  if (comboCount >= 4) return 'SWEET!';
+  if (comboCount >= 2) return 'GOOD!';
+  return 'HIT!';
+}
