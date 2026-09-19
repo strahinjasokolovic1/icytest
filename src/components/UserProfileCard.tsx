@@ -3,6 +3,7 @@ import { User } from '../types';
 import { SKINS, Skin, getSkin } from '../lib/skins';
 import { updateProfile } from '../lib/gameClient';
 import { SkinAvatar } from './SkinAvatar';
+import { Brand } from './Brand';
 import {
   Copy,
   Check,
@@ -100,8 +101,8 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
             <div className="absolute inset-0 bg-s2s-ink/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
               <Pencil className="w-6 h-6 text-s2s-yellow" strokeWidth={3} />
             </div>
-            <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 bg-s2s-yellow border-2 border-s2s-ink text-s2s-ink text-[9px] font-display font-black px-2 py-0.5 uppercase whitespace-nowrap rotate-2">
-              {currentAvatarInfo.tag}
+            <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 bg-s2s-blue-dark border-2 border-s2s-ink text-white text-[9px] font-display font-black px-2 py-0.5 uppercase whitespace-nowrap rotate-2">
+              <Brand>{currentAvatarInfo.tag}</Brand>
             </div>
           </div>
 
@@ -252,7 +253,7 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
                         >
                           <SkinAvatar avatarId={avatar.id} size={52} />
                           <span className="text-[10px] font-display font-black uppercase mt-1 truncate w-full text-center">
-                            {avatar.tag}
+                            <Brand>{avatar.tag}</Brand>
                           </span>
                         </button>
                       );
@@ -268,7 +269,7 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
                     disabled={isSaving}
                     className="w-1/3 s2s-plate s2s-plate--k s2s-press s2s-focus"
                   >
-                    <span className="s2s-plate-in py-3 text-xs font-display font-black uppercase tracking-wider flex items-center justify-center hover:[--plate-bg:var(--color-s2s-blue)] hover:[--plate-fg:var(--color-s2s-white)]">
+                    <span className="s2s-plate-in py-3 text-xs font-display font-black uppercase tracking-wider flex items-center justify-center hover:[--plate-bg:var(--color-s2s-blue)] hover:[--plate-fg:#ffffff]">
                       OTKAŽI
                     </span>
                   </button>
@@ -278,7 +279,7 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
                     disabled={isSaving}
                     className="w-2/3 s2s-plate s2s-plate--cta s2s-plate--k s2s-press s2s-focus disabled:opacity-50"
                   >
-                    <span className="s2s-plate-in py-3 pr-3 flex items-center justify-center space-x-2 text-xs font-display font-black uppercase tracking-wider [--plate-bg:var(--color-s2s-yellow)] hover:[--plate-bg:var(--color-s2s-blue)] hover:[--plate-fg:var(--color-s2s-white)]">
+                    <span className="s2s-plate-in py-3 pr-3 flex items-center justify-center space-x-2 text-xs font-display font-black uppercase tracking-wider [--plate-bg:var(--color-s2s-yellow)] hover:[--plate-bg:var(--color-s2s-blue)] hover:[--plate-fg:#ffffff]">
                       {isSaving ? (
                         <Loader2 className="w-4 h-4 animate-spin" strokeWidth={3} />
                       ) : (

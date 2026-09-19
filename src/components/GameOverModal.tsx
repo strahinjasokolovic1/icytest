@@ -102,7 +102,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
           {/* Score Breakdown */}
           <div className="mb-5 space-y-3">
             <div className="s2s-plate s2s-tilt-b">
-              <div className="s2s-plate-in py-2 [--plate-bg:var(--color-s2s-blue)] [--plate-fg:var(--color-s2s-white)]">
+              <div className="s2s-plate-in py-2 [--plate-bg:var(--color-s2s-blue)] [--plate-fg:#ffffff]">
                 <span className="text-[10px] uppercase font-display font-black tracking-wider block text-s2s-yellow">
                   REZULTAT
                 </span>
@@ -149,7 +149,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
               onClick={onGoToMenu}
               className="s2s-plate s2s-plate--k s2s-press s2s-focus w-full"
             >
-              <span className="s2s-plate-in py-3 text-sm font-display font-black uppercase tracking-wider flex items-center justify-center space-x-2 hover:[--plate-bg:var(--color-s2s-blue)] hover:[--plate-fg:var(--color-s2s-white)]">
+              <span className="s2s-plate-in py-3 text-sm font-display font-black uppercase tracking-wider flex items-center justify-center space-x-2 hover:[--plate-bg:var(--color-s2s-blue)] hover:[--plate-fg:#ffffff]">
                 <Home className="w-4 h-4" strokeWidth={3} />
                 <span>MENI</span>
               </span>
@@ -160,7 +160,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
               disabled={loading}
               className="s2s-plate s2s-plate--cta s2s-plate--k s2s-press s2s-focus w-full disabled:opacity-50"
             >
-              <span className="s2s-plate-in py-3 pr-3 text-sm font-display font-black uppercase tracking-wider flex items-center justify-center space-x-2 [--plate-bg:var(--color-s2s-yellow)] hover:[--plate-bg:var(--color-s2s-blue)] hover:[--plate-fg:var(--color-s2s-white)]">
+              <span className="s2s-plate-in py-3 pr-3 text-sm font-display font-black uppercase tracking-wider flex items-center justify-center space-x-2 [--plate-bg:var(--color-s2s-yellow)] hover:[--plate-bg:var(--color-s2s-blue)] hover:[--plate-fg:#ffffff]">
                 <RotateCcw className="w-4 h-4" strokeWidth={3} />
                 <span>PONOVO</span>
               </span>

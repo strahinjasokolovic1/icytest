@@ -3,6 +3,7 @@ import { User } from '../types';
 import { SKINS, Skin } from '../lib/skins';
 import { loginWithCode, updateProfile } from '../lib/gameClient';
 import { SkinAvatar } from './SkinAvatar';
+import { Brand } from './Brand';
 import { KeyRound, Shield, CheckCircle2, RefreshCw, ArrowRight, UserRound } from 'lucide-react';
 
 interface AuthModalProps {
@@ -113,7 +114,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
             </div>
 
             <h2 className="text-4xl font-display font-black uppercase tracking-tight text-s2s-blue -rotate-2 leading-none">
-              S2S <span className="text-s2s-ink">Climb</span>
+              <Brand>S2S</Brand> <span className="text-s2s-ink">Climb</span>
             </h2>
           </div>
 
@@ -196,7 +197,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
                         >
                           <SkinAvatar avatarId={avatar.id} size={44} />
                           <span className="text-[9px] font-display font-black uppercase mt-1 truncate w-full text-center">
-                            {avatar.tag}
+                            <Brand>{avatar.tag}</Brand>
                           </span>
                         </button>
                       );
@@ -211,7 +212,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
               disabled={loading}
               className="s2s-plate s2s-plate--cta s2s-plate--k s2s-press s2s-focus w-full disabled:opacity-50"
             >
-              <span className="s2s-plate-in py-4 pr-4 flex items-center justify-center space-x-2 text-lg font-display font-black uppercase tracking-wider [--plate-bg:var(--color-s2s-yellow)] hover:[--plate-bg:var(--color-s2s-blue)] hover:[--plate-fg:var(--color-s2s-white)]">
+              <span className="s2s-plate-in py-4 pr-4 flex items-center justify-center space-x-2 text-lg font-display font-black uppercase tracking-wider [--plate-bg:var(--color-s2s-yellow)] hover:[--plate-bg:var(--color-s2s-blue)] hover:[--plate-fg:#ffffff]">
                 {loading ? (
                   <RefreshCw className="w-5 h-5 animate-spin" strokeWidth={3} />
                 ) : (

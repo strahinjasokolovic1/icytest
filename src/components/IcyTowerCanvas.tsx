@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { sound } from '../lib/audio';
 import { User } from '../types';
 import { SkinAvatar } from './SkinAvatar';
+import { Brand } from './Brand';
 import { getSkin, getSkinImage, preloadSkins } from '../lib/skins';
 import { drawPlatform, preloadPlatformSprites } from '../lib/platformSprites';
 import { altitude01, drawBackground, drawWalls, initBackground } from '../lib/background';
@@ -921,7 +922,12 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     'p-2 sm:p-2.5 bg-white text-s2s-ink border-[3px] border-s2s-ink shadow-[3px_3px_0_var(--color-s2s-blue-dark)] hover:bg-s2s-yellow transition-colors active:translate-x-[2px] active:translate-y-[2px] active:shadow-none s2s-focus flex items-center gap-1';
 
   const dpadBtn =
-    'pointer-events-auto s2s-plate s2s-plate--k s2s-press h-[4.75rem] w-[4.75rem] select-none touch-none [--plate-bg:var(--color-s2s-yellow)]';
+    'pointer-events-auto s2s-plate s2s-plate--k h-[4.75rem] w-[4.75rem] select-none touch-none [--plate-bg:var(--color-s2s-yellow)]';
+
+  const dpadPress = (active: boolean): React.CSSProperties => ({
+    transform: active ? 'scale(0.9)' : 'scale(1)',
+    transition: 'transform 70ms ease-out',
+  });
 
   return (
     <div className="flex flex-col w-full h-full min-h-0 min-w-0 overflow-hidden bg-s2s-blue font-body">
@@ -1012,8 +1018,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
               <SkinAvatar avatarId={user?.avatar || 'default'} size={96} showGlow />
             </div>
 
-            <h2 className="font-display font-black uppercase text-3xl sm:text-4xl text-s2s-yellow mb-6 tracking-tight text-center s2s-tilt-a [-webkit-text-stroke:2px_#000] [paint-order:stroke_fill]">
-              S2S <span className="text-white">Climb</span>
+            <h2 className="font-display font-black uppercase text-3xl sm:text-4xl text-white mb-6 tracking-tight text-center s2s-tilt-a [-webkit-text-stroke:2px_#000] [paint-order:stroke_fill]">
+              <Brand>S2S</Brand> <span className="text-white">Climb</span>
             </h2>
 
             {user && (
@@ -1047,6 +1053,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
               type="button"
               aria-label="Levo"
               className={dpadBtn}
+              style={dpadPress(heldDir === 'left')}
               onContextMenu={(e) => e.preventDefault()}
               onPointerDown={(e) => {
                 e.preventDefault();
@@ -1057,7 +1064,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
               onPointerCancel={() => holdDir('left', false)}
               onLostPointerCapture={() => holdDir('left', false)}
             >
-              <span className="s2s-plate-in h-full w-full flex items-center justify-center" style={heldDir === 'left' ? { background: 'var(--color-s2s-white)' } : undefined}>
+              <span className="s2s-plate-in h-full w-full flex items-center justify-center">
                 <ChevronLeft className="h-10 w-10" strokeWidth={4} />
               </span>
             </button>
@@ -1065,6 +1072,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
               type="button"
               aria-label="Desno"
               className={dpadBtn}
+              style={dpadPress(heldDir === 'right')}
               onContextMenu={(e) => e.preventDefault()}
               onPointerDown={(e) => {
                 e.preventDefault();
@@ -1075,7 +1083,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
               onPointerCancel={() => holdDir('right', false)}
               onLostPointerCapture={() => holdDir('right', false)}
             >
-              <span className="s2s-plate-in h-full w-full flex items-center justify-center" style={heldDir === 'right' ? { background: 'var(--color-s2s-white)' } : undefined}>
+              <span className="s2s-plate-in h-full w-full flex items-center justify-center">
                 <ChevronRight className="h-10 w-10" strokeWidth={4} />
               </span>
             </button>
