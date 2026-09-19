@@ -7,6 +7,16 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+const ACCESS_CODE_PATTERN = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/;
+const VALID_AVATARS = new Set([
+  "guarana-original",
+  "guarana-nosugar",
+  "guarana-asiana-kasa",
+  "guarana-asiana-neko",
+  "guarana-asiana-saiyan",
+  "guarana-joker",
+]);
+
 type ResultRow = {
   id: number;
   username: string | null;
@@ -18,6 +28,35 @@ type ResultRow = {
   max_combo: number | string | null;
 };
 
+type ScoreRpcResponse = {
+  ok: boolean;
+  isNewHighScore?: boolean;
+  row?: ResultRow;
+  error?: string;
+};
+
+function isResultRow(value: unknown): value is ResultRow {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+  const row = value as Record<string, unknown>;
+  const isNumericValue = (field: unknown) =>
+    typeof field === "number" || typeof field === "string";
+  const isOptionalNumericValue = (field: unknown) =>
+    field === null || isNumericValue(field);
+
+  return (
+    typeof row.id === "number" &&
+    (row.username === null || typeof row.username === "string") &&
+    isNumericValue(row.high_score) &&
+    typeof row.time_of_result === "string" &&
+    typeof row.access_code === "string" &&
+    (row.avatar === null || typeof row.avatar === "string") &&
+    isOptionalNumericValue(row.max_floor) &&
+    isOptionalNumericValue(row.max_combo)
+  );
+}
+
 function json(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), {
     status,
@@ -28,6 +67,23 @@ function json(status: number, body: Record<string, unknown>) {
 function asNumber(value: number | string | null | undefined, fallback = 0) {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
+}
+
+function normalizeAccessCode(value: unknown) {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const normalized = value.trim().toUpperCase();
+  return ACCESS_CODE_PATTERN.test(normalized) ? normalized : null;
+}
+
+function normalizeScoreValue(value: unknown, fallback: number | undefined, max: number) {
+  const candidate = value === undefined ? fallback : value;
+  if (typeof candidate !== "number" || !Number.isFinite(candidate)) {
+    return null;
+  }
+  const normalized = Math.round(candidate);
+  return normalized >= 0 && normalized <= max ? normalized : null;
 }
 
 function toUser(row: ResultRow) {
@@ -45,22 +101,20 @@ function toUser(row: ResultRow) {
 
 function adminClient() {
   const url = Deno.env.get("SUPABASE_URL");
-  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const key =
+    JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}")["default"];
   if (!url || !key) {
     throw new Error("Missing Supabase service credentials");
   }
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-async function findByCode(userCode: unknown) {
-  if (!userCode || typeof userCode !== "string" || !userCode.trim()) {
-    return null;
-  }
+async function findByCode(accessCode: string) {
   const supabase = adminClient();
   const { data, error } = await supabase
     .from("Result")
     .select("*")
-    .ilike("access_code", userCode.trim().toUpperCase())
+    .eq("access_code", accessCode)
     .maybeSingle();
   if (error) {
     console.error(error.message);
@@ -74,7 +128,8 @@ async function getRank(highScore: number) {
   const { count, error } = await supabase
     .from("Result")
     .select("id", { count: "exact", head: true })
-    .eq("year", 2026)
+    .not("username", "is", null)
+    .neq("username", "")
     .gt("high_score", highScore);
   if (error) {
     console.error(error.message);
@@ -114,7 +169,11 @@ Deno.serve(async (req: Request) => {
     const action = typeof body.action === "string" ? body.action : "";
 
     if (action === "login" || action === "user") {
-      const row = await findByCode(body.userCode);
+      const accessCode = normalizeAccessCode(body.userCode);
+      if (!accessCode) {
+        return json(400, { error: "Nevažeći format pristupnog koda." });
+      }
+      const row = await findByCode(accessCode);
       if (!row) {
         return json(404, { error: "Kod nije pronađen." });
       }
@@ -125,13 +184,24 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "update-profile") {
-      const row = await findByCode(body.userCode);
+      const accessCode = normalizeAccessCode(body.userCode);
+      if (!accessCode) {
+        return json(400, { error: "Nevažeći format pristupnog koda." });
+      }
+      const row = await findByCode(accessCode);
       if (!row) {
         return json(404, { error: "Korisnik nije pronađen." });
       }
       const updates: Record<string, string> = {};
-      if (typeof body.username === "string" && body.username.trim()) {
-        const nextName = body.username.trim().substring(0, 20);
+
+      if (Object.prototype.hasOwnProperty.call(body, "username")) {
+        if (typeof body.username !== "string") {
+          return json(400, { error: "Nevažeći nadimak." });
+        }
+        const nextName = body.username.trim();
+        if (!nextName || nextName.length > 20) {
+          return json(400, { error: "Nadimak mora imati između 1 i 20 karaktera." });
+        }
         const currentName = row.username?.trim() ?? "";
         if (nextName.toLowerCase() !== currentName.toLowerCase()) {
           const taken = await isUsernameTaken(nextName, row.id);
@@ -141,9 +211,18 @@ Deno.serve(async (req: Request) => {
         }
         updates.username = nextName;
       }
-      if (typeof body.avatar === "string") {
+
+      if (Object.prototype.hasOwnProperty.call(body, "avatar")) {
+        if (typeof body.avatar !== "string" || !VALID_AVATARS.has(body.avatar)) {
+          return json(400, { error: "Nevažeći avatar." });
+        }
         updates.avatar = body.avatar;
       }
+
+      if (Object.keys(updates).length === 0) {
+        return json(400, { error: "Nema validnih podataka za izmenu." });
+      }
+
       const supabase = adminClient();
       const { data, error } = await supabase
         .from("Result")
@@ -152,6 +231,11 @@ Deno.serve(async (req: Request) => {
         .select("*")
         .single();
       if (error || !data) {
+        const errorText = `${error?.message ?? ""} ${error?.details ?? ""} ${error?.hint ?? ""}`;
+        if (error?.code === "23505" && /username/i.test(errorText)) {
+          return json(400, { error: "Taj nadimak je već zauzet." });
+        }
+        console.error("Profile update failed", error);
         return json(500, { error: "Greška pri čuvanju profila." });
       }
       const user = toUser(data as ResultRow);
@@ -161,53 +245,64 @@ Deno.serve(async (req: Request) => {
 
     if (action === "submit-score") {
       const { userCode, score, maxFloor, maxCombo } = body;
-      if (!userCode || typeof score !== "number" || score < 0) {
-        return json(400, { error: "Nevažeći podaci o rezultatu" });
+      const accessCode = normalizeAccessCode(userCode);
+      if (!accessCode) {
+        return json(400, { error: "Nevažeći format pristupnog koda." });
+      }
+      const normalizedScore = normalizeScoreValue(score, undefined, 250000);
+      if (normalizedScore === null) {
+        return json(400, { error: "Nevažeći rezultat." });
+      }
+      const normalizedFloor = normalizeScoreValue(maxFloor, 0, 600);
+      if (normalizedFloor === null) {
+        return json(400, { error: "Nevažeći sprat." });
+      }
+      const normalizedCombo = normalizeScoreValue(maxCombo, 0, 40);
+      if (normalizedCombo === null) {
+        return json(400, { error: "Nevažeći combo." });
       }
 
-      const row = await findByCode(userCode);
-      if (!row) {
-        return json(404, { error: "Korisnički kod nije pronađen" });
+      const supabase = adminClient();
+      const { data, error } = await supabase.rpc("submit_game_score", {
+        p_access_code: accessCode,
+        p_score: normalizedScore,
+        p_floor: normalizedFloor,
+        p_combo: normalizedCombo,
+      });
+      if (error) {
+        console.error("Score RPC failed", error);
+        return json(500, { error: "Greška pri slanju rezultata." });
       }
 
-      const nextScore = Math.round(score);
-      const nextFloor = Math.round(typeof maxFloor === "number" ? maxFloor : 0);
-      const nextCombo = Math.round(typeof maxCombo === "number" ? maxCombo : 0);
-      const isNewHighScore = nextScore > asNumber(row.high_score);
-      const updates: Record<string, number | string> = {};
-
-      if (isNewHighScore) {
-        updates.high_score = nextScore;
-        updates.time_of_result = new Date().toISOString();
+      const result = data as ScoreRpcResponse | null;
+      if (!result || typeof result !== "object" || typeof result.ok !== "boolean") {
+        console.error("Unexpected score RPC response");
+        return json(500, { error: "Greška pri slanju rezultata." });
       }
-      if (nextFloor > asNumber(row.max_floor)) {
-        updates.max_floor = nextFloor;
-      }
-      if (nextCombo > asNumber(row.max_combo)) {
-        updates.max_combo = nextCombo;
-      }
-
-      let saved: ResultRow = row;
-      if (Object.keys(updates).length > 0) {
-        const supabase = adminClient();
-        const { data, error } = await supabase
-          .from("Result")
-          .update(updates)
-          .eq("id", row.id)
-          .select("*")
-          .single();
-        if (error || !data) {
-          console.error(error?.message);
-          return json(500, { error: "Greška pri slanju rezultata." });
+      if (!result.ok) {
+        switch (result.error) {
+          case "invalid_access_code":
+            return json(400, { error: "Nevažeći pristupni kod." });
+          case "invalid_score":
+            return json(400, { error: "Nevažeći rezultat." });
+          case "invalid_floor":
+            return json(400, { error: "Nevažeći sprat." });
+          case "invalid_combo":
+            return json(400, { error: "Nevažeći combo." });
         }
-        saved = data as ResultRow;
+        console.error("Score RPC rejected request", result.error ?? "unknown");
+        return json(500, { error: "Greška pri slanju rezultata." });
+      }
+      if (!isResultRow(result.row) || typeof result.isNewHighScore !== "boolean") {
+        console.error("Incomplete score RPC response");
+        return json(500, { error: "Greška pri slanju rezultata." });
       }
 
-      const user = toUser(saved);
+      const user = toUser(result.row);
       const rank = await getRank(user.highScore);
       return json(200, {
         success: true,
-        isNewHighScore,
+        isNewHighScore: result.isNewHighScore,
         user,
         rank,
       });
@@ -218,10 +313,11 @@ Deno.serve(async (req: Request) => {
       const { data, error, count } = await supabase
         .from("Result")
         .select("id, username, high_score, time_of_result, avatar, max_floor, max_combo", { count: "exact" })
-        .eq("year", 2026)
         .not("username", "is", null)
         .neq("username", "")
         .order("high_score", { ascending: false })
+        .order("time_of_result", { ascending: true })
+        .order("id", { ascending: true })
         .limit(40);
 
       if (error) {
@@ -229,18 +325,25 @@ Deno.serve(async (req: Request) => {
         return json(500, { error: "Greška pri učitavanju rang liste." });
       }
 
+      let previousScore: number | null = null;
+      let competitionRank = 0;
       const leaderboard = (data ?? []).map((row, index) => {
         const entry = row as Omit<ResultRow, "access_code">;
+        const highScore = asNumber(entry.high_score);
+        if (previousScore === null || highScore !== previousScore) {
+          competitionRank = index + 1;
+          previousScore = highScore;
+        }
         return {
           id: String(entry.id),
           userCode: "",
           username: entry.username?.trim() || "Igrač",
           avatar: entry.avatar || "guarana-original",
-          highScore: asNumber(entry.high_score),
+          highScore,
           maxFloor: asNumber(entry.max_floor),
           maxCombo: asNumber(entry.max_combo),
           createdAt: entry.time_of_result,
-          rank: index + 1,
+          rank: competitionRank,
         };
       });
 
