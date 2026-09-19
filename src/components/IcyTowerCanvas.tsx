@@ -529,7 +529,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       ctx.clearRect(0, 0, canvasWidth, canvasHeight);
 
       // Background: blue paper that darkens to black as the climb progresses
-      const alt = altitude01(world.maxFloorReached);
+      const alt = altitude01(world.score);
       const reducedMotion =
         typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const wallStyle = drawBackground(ctx, canvasWidth, canvasHeight, state.cameraY, alt, time, reducedMotion);

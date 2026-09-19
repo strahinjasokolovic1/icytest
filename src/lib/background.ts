@@ -1,7 +1,7 @@
 import { S2S, lerpColor } from '../theme';
 
-/** Floors at which the tower background reaches full black. */
-export const DARK_FLOOR = 400;
+/** Score at which the tower background reaches full black: +25% darker every 3000 points. */
+export const DARK_SCORE = 12000;
 
 const base = import.meta.env.BASE_URL;
 
@@ -105,8 +105,8 @@ export function initBackground(): void {
   }
 }
 
-export function altitude01(maxFloor: number): number {
-  return Math.max(0, Math.min(1, maxFloor / DARK_FLOOR));
+export function altitude01(score: number): number {
+  return Math.max(0, Math.min(1, score / DARK_SCORE));
 }
 
 export type WallStyle = { color: string };
