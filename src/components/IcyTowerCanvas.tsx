@@ -532,7 +532,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       const reducedMotion =
         typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const wallStyle = drawBackground(ctx, canvasWidth, canvasHeight, state.cameraY, alt, time, reducedMotion);
-      drawWalls(ctx, canvasWidth, canvasHeight, WALL_THICKNESS, state.cameraY, wallStyle.color);
+      drawWalls(ctx, canvasWidth, canvasHeight, WALL_THICKNESS, wallStyle.color);
 
       // Save context for camera transformation
       ctx.save();
@@ -755,25 +755,87 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         ctx.fillRect(bX - b.size / 2, bY - b.size / 2, b.size, b.size);
       }
 
-      // COMBO GAUGE
+      // COMBO GAUGE: a fizzy energy drink that drains as the combo timer runs out
       const overlayGauge = state.comboGauge;
-      const barWidth = 12;
-      const barHeight = 140;
-      const barX = canvasWidth - 34;
-      const barY = 48;
+      const gW = 24;
+      const gH = 150;
+      const gX = canvasWidth - WALL_THICKNESS - gW - 10;
+      const gY = 54;
+      const glass = (dx: number, dy: number, inset: number) => {
+        ctx.beginPath();
+        ctx.moveTo(gX - 3 + dx + inset, gY + dy + inset);
+        ctx.lineTo(gX + gW + 3 + dx - inset, gY + dy + inset);
+        ctx.lineTo(gX + gW - 1 + dx - inset, gY + gH + dy - inset);
+        ctx.lineTo(gX + 1 + dx + inset, gY + gH + dy - inset);
+        ctx.closePath();
+      };
+      glass(3, 3, 0);
       ctx.fillStyle = S2S.blueDark;
-      ctx.fillRect(barX - 1, barY - 1, barWidth + 8, barHeight + 8);
+      ctx.fill();
+      glass(0, 0, 0);
       ctx.fillStyle = S2S.ink;
-      ctx.fillRect(barX - 3, barY - 3, barWidth + 6, barHeight + 6);
+      ctx.fill();
+      glass(0, 0, 3);
       ctx.fillStyle = S2S.white;
-      ctx.fillRect(barX, barY, barWidth, barHeight);
-      const fillHeight = (overlayGauge.value / overlayGauge.max) * barHeight;
-      ctx.fillStyle =
-        overlayGauge.value > 70 ? S2S.yellow : overlayGauge.value > 50 ? S2S.blueDark : S2S.blue;
-      ctx.fillRect(barX, barY + barHeight - fillHeight, barWidth, fillHeight);
+      ctx.fill();
+
+      const level = Math.max(0, Math.min(1, overlayGauge.value / overlayGauge.max));
+      if (level > 0) {
+        ctx.save();
+        glass(0, 0, 3);
+        ctx.clip();
+
+        const surfaceY = gY + gH - level * gH;
+        const liquid = ctx.createLinearGradient(0, surfaceY, 0, gY + gH);
+        liquid.addColorStop(0, S2S.yellow);
+        liquid.addColorStop(0.4, S2S.yellowWarm);
+        liquid.addColorStop(1, S2S.yellowDeep);
+
+        const tooth = 6;
+        const shift = reducedMotion ? 0 : (time * 0.02) % (tooth * 2);
+        ctx.beginPath();
+        ctx.moveTo(gX - 6, gY + gH + 4);
+        ctx.lineTo(gX - 6, surfaceY);
+        for (let i = -2; gX - 6 + i * tooth <= gX + gW + 6 + tooth * 2; i++) {
+          const tx = gX - 6 + i * tooth + shift;
+          const ty = surfaceY + (Math.abs(i) % 2 === 0 ? -3 : 0);
+          ctx.lineTo(tx, ty);
+        }
+        ctx.lineTo(gX + gW + 6, gY + gH + 4);
+        ctx.closePath();
+        ctx.fillStyle = liquid;
+        ctx.fill();
+        ctx.lineJoin = 'miter';
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = S2S.ink;
+        ctx.stroke();
+
+        // fizz: bubbles rise through the liquid only
+        const bt = reducedMotion ? 0 : time;
+        for (let i = 0; i < 10; i++) {
+          const speed = 0.02 + (i % 3) * 0.012;
+          const by = gY + gH - ((bt * speed + i * 31) % gH);
+          if (by < surfaceY + 3) continue;
+          const bx = gX + 4 + (((i * 53) % 100) / 100) * (gW - 8) + Math.sin(bt * 0.004 + i) * 1.5;
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.beginPath();
+          ctx.arc(bx, by, 1.2 + (i % 3) * 0.7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // gloss strip
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.fillRect(gX + 3, surfaceY + 4, 3, Math.max(0, gY + gH - surfaceY - 8));
+        ctx.restore();
+      }
+
       ctx.font = `900 10px ${FONT_DISPLAY}`;
       ctx.textAlign = 'center';
-      outlinedText('COMBO', barX + barWidth / 2, barY - 10, S2S.white, 3);
+      outlinedText('COMBO', gX + gW / 2, gY - 10, S2S.white, 3);
+      if (overlayGauge.comboCount > 0) {
+        ctx.font = `900 14px ${FONT_DISPLAY}`;
+        outlinedText(`x${overlayGauge.comboCount}`, gX + gW / 2, gY + gH + 18, S2S.yellow, 4);
+      }
 
       if (overlayGauge.displayTimer > 0 && overlayGauge.labelText) {
         ctx.save();

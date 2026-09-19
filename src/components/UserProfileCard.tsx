@@ -99,7 +99,7 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
             className="absolute -left-4 top-6 w-24 opacity-90 pointer-events-none -rotate-12 [filter:drop-shadow(3px_3px_0_#000)]"
           />
           <img
-            src={`${import.meta.env.BASE_URL}decor/star-03.svg`}
+            src={`${import.meta.env.BASE_URL}decor/star.svg`}
             alt=""
             aria-hidden
             className="absolute right-3 top-4 w-12 pointer-events-none rotate-12"

@@ -74,7 +74,6 @@ export function drawPlatform(
   const dy = Math.round(y - d.bodyTop * k);
   const capW = d.cap * k;
   const emb = d.emblem * k;
-  const showEmblem = d.emblem > 0 && width >= capW * 2 + emb;
 
   const sx = (v: number) => Math.round(v * RASTER);
   const fullH = sx(d.natH);
@@ -89,7 +88,10 @@ export function drawPlatform(
     ctx.drawImage(src, sx(srcL), 0, sx(srcR) - sx(srcL), fullH, dstL, dy, dw, dh);
   };
 
-  const capPx = Math.round(capW);
+  // Narrow platform: shrink caps + emblem horizontally together so the emblem never disappears.
+  const need = capW * 2 + emb;
+  const f = d.emblem > 0 && width < need ? width / need : 1;
+  const capPx = Math.round(capW * f);
   slice(0, d.cap, x0, x0 + capPx);
   slice(d.natW - d.cap, d.natW, x1 - capPx, x1);
 
@@ -97,8 +99,8 @@ export function drawPlatform(
   const midR = x1 - capPx;
   if (midR <= midL) return true;
 
-  if (showEmblem) {
-    const embPx = Math.round(emb);
+  if (d.emblem > 0) {
+    const embPx = Math.min(Math.round(emb * f), midR - midL);
     const eL = Math.round((midL + midR) / 2 - embPx / 2);
     const eR = eL + embPx;
     const eStart = d.natW / 2 - d.emblem / 2;
@@ -106,8 +108,7 @@ export function drawPlatform(
     slice(eStart, eStart + d.emblem, eL, eR);
     slice(eStart + d.emblem, d.natW - d.cap, eR, midR);
   } else {
-    const eStart = d.emblem > 0 ? d.natW / 2 - d.emblem / 2 : d.natW - d.cap;
-    slice(d.cap, eStart, midL, midR);
+    slice(d.cap, d.natW - d.cap, midL, midR);
   }
   return true;
 }

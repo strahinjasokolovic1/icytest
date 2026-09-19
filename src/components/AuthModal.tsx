@@ -99,7 +99,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
         className="absolute left-[4%] top-[12%] w-20 sm:w-32 opacity-90 pointer-events-none -rotate-12"
       />
       <img
-        src={`${import.meta.env.BASE_URL}decor/star-02.svg`}
+        src={`${import.meta.env.BASE_URL}decor/star.svg`}
         alt=""
         aria-hidden
         className="absolute right-[5%] bottom-[10%] w-16 sm:w-28 pointer-events-none rotate-6"

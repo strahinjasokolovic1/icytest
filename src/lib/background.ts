@@ -30,7 +30,7 @@ function sample(t: number): { top: string; bottom: string; wall: string } {
   return { top: last.top, bottom: last.bottom, wall: last.wall };
 }
 
-type Deco = { x: number; y: number; size: number; kind: 'star' | 'bolt'; variant: number; parallax: number; phase: number };
+type Deco = { x: number; y: number; size: number; kind: 'star' | 'bolt'; rot: number; parallax: number; phase: number };
 
 function mulberry32(seed: number) {
   let a = seed;
@@ -43,15 +43,42 @@ function mulberry32(seed: number) {
   };
 }
 
-const STAR_SRC = [1, 2, 3].map((n) => `${base}decor/star-0${n}.svg`);
-const BOLT_SRC = [1, 2, 3, 4, 5].map((n) => `${base}decor/lightning-0${n}.svg`);
+const STAR_SRC = [`${base}decor/star.svg`];
 
 let starImgs: HTMLImageElement[] = [];
-let boltImgs: HTMLImageElement[] = [];
 let paperImg: HTMLImageElement | null = null;
 let decos: Deco[] = [];
 
 const WRAP = 900;
+
+const BOLT_POINTS: ReadonlyArray<readonly [number, number]> = [
+  [0.68, 0], [0.1, 0.56], [0.44, 0.56], [0.3, 1], [0.9, 0.4], [0.56, 0.4],
+];
+
+function drawBolt(ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number, rot: number): void {
+  const w = size * 0.7;
+  const trace = (ox: number, oy: number) => {
+    ctx.beginPath();
+    BOLT_POINTS.forEach(([px, py], i) => {
+      const x = (px - 0.5) * w + ox;
+      const y = (py - 0.5) * size + oy;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.closePath();
+  };
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(rot);
+  const off = Math.max(1.5, size * 0.09);
+  trace(off, off);
+  ctx.fillStyle = S2S.blueDark;
+  ctx.fill();
+  trace(0, 0);
+  ctx.fillStyle = S2S.yellow;
+  ctx.fill();
+  ctx.restore();
+}
 
 export function initBackground(): void {
   if (decos.length) return;
@@ -61,18 +88,17 @@ export function initBackground(): void {
     return img;
   };
   starImgs = STAR_SRC.map(load);
-  boltImgs = BOLT_SRC.map(load);
   paperImg = load(`${base}decor/paper-texture.webp`);
 
   const rnd = mulberry32(2026);
-  for (let i = 0; i < 60; i++) {
-    const isBolt = i % 4 === 0;
+  for (let i = 0; i < 15; i++) {
+    const isBolt = i % 3 === 0;
     decos.push({
-      x: 30 + rnd() * 420,
+      x: 40 + rnd() * 400,
       y: rnd() * WRAP,
-      size: isBolt ? 20 + rnd() * 22 : 8 + rnd() * 14,
+      size: isBolt ? 22 + rnd() * 10 : 14 + rnd() * 12,
       kind: isBolt ? 'bolt' : 'star',
-      variant: Math.floor(rnd() * (isBolt ? 5 : 3)),
+      rot: (rnd() - 0.5) * 0.7,
       parallax: 0.25 + rnd() * 0.35,
       phase: rnd() * Math.PI * 2,
     });
@@ -119,21 +145,27 @@ export function drawBackground(
       // bolts only appear from the second half
       const a = isBolt ? Math.max(0, Math.min(1, (alt - 0.45) / 0.4)) : decoAlpha;
       if (a <= 0) continue;
-      const img = isBolt ? boltImgs[d.variant] : starImgs[d.variant];
-      if (!img || !img.complete || img.naturalWidth === 0) continue;
+      const img = starImgs[0];
+      if (!isBolt && (!img || !img.complete || img.naturalWidth === 0)) continue;
 
       let y = (d.y - cameraY * d.parallax) % WRAP;
       if (y < 0) y += WRAP;
       y = y * (h / WRAP) * 1.0;
       if (y > h + 40) continue;
 
-      const pulse = isBolt && !reducedMotion ? 0.65 + Math.sin(time * 0.004 + d.phase) * 0.35 : 1;
-      const aspect = img.naturalWidth / img.naturalHeight;
-      const dw = d.size * (aspect > 1 ? 1 : aspect);
-      const dh = dw / aspect;
+      const pulse = isBolt && !reducedMotion ? 0.7 + Math.sin(time * 0.004 + d.phase) * 0.3 : 1;
       ctx.save();
       ctx.globalAlpha = a * pulse;
-      ctx.drawImage(img, d.x - dw / 2, y - dh / 2, dw, dh);
+      if (isBolt) {
+        drawBolt(ctx, d.x, y, d.size, d.rot);
+      } else {
+        const aspect = img.naturalWidth / img.naturalHeight;
+        const dw = d.size * (aspect > 1 ? 1 : aspect);
+        const dh = dw / aspect;
+        ctx.translate(d.x, y);
+        ctx.rotate(d.rot);
+        ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+      }
       ctx.restore();
     }
   }
@@ -145,7 +177,6 @@ export function drawWalls(
   w: number,
   h: number,
   wallThickness: number,
-  cameraY: number,
   wallColor: string
 ): void {
   ctx.fillStyle = wallColor;
@@ -156,24 +187,4 @@ export function drawWalls(
   ctx.fillStyle = S2S.ink;
   ctx.fillRect(wallThickness - 3, 0, 3, h);
   ctx.fillRect(w - wallThickness, 0, 3, h);
-
-  // yellow teeth every 120 world px double as a floor counter
-  const step = 120;
-  const first = Math.floor(cameraY / step) * step;
-  ctx.fillStyle = S2S.yellow;
-  for (let wy = first; wy < cameraY + h + step; wy += step) {
-    const y = wy - cameraY;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(wallThickness - 3, y + 8);
-    ctx.lineTo(0, y + 16);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(w, y);
-    ctx.lineTo(w - wallThickness + 3, y + 8);
-    ctx.lineTo(w, y + 16);
-    ctx.closePath();
-    ctx.fill();
-  }
 }
