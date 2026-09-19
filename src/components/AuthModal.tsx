@@ -86,23 +86,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
   };
 
   const labelCls =
-    'absolute -top-3 left-3 z-10 px-3.5 py-1 bg-s2s-blue text-white font-display font-black uppercase text-[13px] tracking-wide -rotate-[1.2deg] flex items-center space-x-1.5 transition-colors group-focus-within:bg-s2s-yellow group-focus-within:text-s2s-blue-dark [clip-path:polygon(0_32%,7%_6%,32%_16%,53%_0,88%_14%,100%_50%,92%_100%,64%_88%,38%_100%,10%_86%)]';
+    'absolute -top-3 left-3 z-10 px-3.5 py-1 bg-s2s-blue text-white font-display font-black uppercase text-[13px] tracking-wide -rotate-[1.2deg] flex items-center space-x-1.5 transition-colors group-focus-within:bg-s2s-yellow group-focus-within:text-s2s-ink [clip-path:polygon(0_32%,7%_6%,32%_16%,53%_0,88%_14%,100%_50%,92%_100%,64%_88%,38%_100%,10%_86%)]';
   const inputCls =
-    'w-full bg-white border-[3px] border-s2s-ink shadow-[5px_5px_0_var(--color-s2s-yellow)] px-4 pt-5 pb-3 text-s2s-ink font-body placeholder:text-black/40 focus:outline-none focus:bg-s2s-paper transition-colors';
+    'w-full bg-white border-[3px] border-s2s-ink shadow-[5px_5px_0_var(--color-s2s-yellow)] px-4 pt-5 pb-3 text-s2s-ink font-body placeholder:text-black/40 focus:outline-none focus:bg-s2s-paper focus:shadow-[5px_5px_0_var(--color-s2s-blue)] transition-colors';
 
   return (
-    <div className="min-h-screen w-full bg-s2s-blue flex flex-col items-center justify-center p-4 selection:bg-s2s-yellow selection:text-black text-white relative overflow-x-hidden font-body">
+    <div className="h-full w-full overflow-y-auto bg-s2s-blue flex flex-col items-center justify-center p-4 selection:bg-s2s-yellow selection:text-black text-white relative overflow-x-hidden font-body">
       <img
-        src={`${import.meta.env.BASE_URL}decor/lightning-05.svg`}
+        src={`${import.meta.env.BASE_URL}decor/lightning-left.svg`}
         alt=""
         aria-hidden
-        className="absolute left-[4%] top-[12%] w-20 sm:w-32 opacity-90 pointer-events-none -rotate-12"
+        className="absolute left-0 top-[6%] w-24 sm:w-40 pointer-events-none"
       />
       <img
-        src={`${import.meta.env.BASE_URL}decor/star.svg`}
+        src={`${import.meta.env.BASE_URL}decor/lightning-corner.svg`}
         alt=""
         aria-hidden
-        className="absolute right-[5%] bottom-[10%] w-16 sm:w-28 pointer-events-none rotate-6"
+        className="absolute right-0 bottom-0 w-20 sm:w-36 pointer-events-none"
       />
 
       <div className="s2s-plate s2s-plate--torn s2s-plate--lg w-full max-w-md relative z-10 animate-fade-in my-auto">
@@ -115,11 +115,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
             <h2 className="text-4xl font-display font-black uppercase tracking-tight text-s2s-blue -rotate-2 leading-none">
               S2S <span className="text-s2s-ink">Climb</span>
             </h2>
-            <p className="mt-3 text-xs text-s2s-blue-dark font-body font-bold">
-              {needsProfile
-                ? 'Prvi put na ovom kodu — izaberi nadimak i lika.'
-                : 'Unesite kod koji ste dobili. Nema registracije.'}
-            </p>
           </div>
 
           {error && (
@@ -177,7 +172,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
                       autoFocus
                     />
                   </div>
-                  <div className="text-[10px] text-s2s-blue-dark text-right mt-2 font-body font-bold">{username.length}/20</div>
                 </div>
 
                 <div>

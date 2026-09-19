@@ -85,32 +85,18 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
     getSkin(user.avatar);
 
   const labelCls =
-    'absolute -top-3 left-3 z-10 px-3.5 py-1 bg-s2s-blue text-white font-display font-black uppercase text-[13px] tracking-wide -rotate-[1.2deg] transition-colors group-focus-within:bg-s2s-yellow group-focus-within:text-s2s-blue-dark [clip-path:polygon(0_32%,7%_6%,32%_16%,53%_0,88%_14%,100%_50%,92%_100%,64%_88%,38%_100%,10%_86%)]';
+    'absolute -top-3 left-3 z-10 px-3.5 py-1 bg-s2s-blue text-white font-display font-black uppercase text-[13px] tracking-wide -rotate-[1.2deg] transition-colors group-focus-within:bg-s2s-yellow group-focus-within:text-s2s-ink [clip-path:polygon(0_32%,7%_6%,32%_16%,53%_0,88%_14%,100%_50%,92%_100%,64%_88%,38%_100%,10%_86%)]';
 
   return (
     <>
-      {/* Main Profile Card Container */}
-      <div className="s2s-plate s2s-plate--torn s2s-plate--lg w-full h-full min-h-[480px]">
-        <div className="s2s-plate-in p-6 sm:p-8 h-full min-h-[474px] text-s2s-ink flex flex-col items-center text-center relative overflow-hidden">
-          <img
-            src={`${import.meta.env.BASE_URL}decor/lightning-01.svg`}
-            alt=""
-            aria-hidden
-            className="absolute -left-4 top-6 w-24 opacity-90 pointer-events-none -rotate-12 [filter:drop-shadow(3px_3px_0_#000)]"
-          />
-          <img
-            src={`${import.meta.env.BASE_URL}decor/star.svg`}
-            alt=""
-            aria-hidden
-            className="absolute right-3 top-4 w-12 pointer-events-none rotate-12"
-          />
-
+      <div className="s2s-plate s2s-plate--torn s2s-plate--lg w-full h-full min-h-0">
+        <div className="s2s-plate-in p-4 h-full min-h-0 text-s2s-ink flex flex-col items-center text-center relative overflow-hidden">
           <div
             onClick={handleOpenEdit}
-            className="relative cursor-pointer group mt-1 bg-s2s-blue border-[3px] border-s2s-ink p-3 -rotate-2 hover:rotate-0 transition-[rotate] shadow-[5px_5px_0_var(--color-s2s-yellow)]"
+            className="relative cursor-pointer group bg-s2s-blue border-[3px] border-s2s-ink p-3 -rotate-2 hover:rotate-0 transition-[rotate] shadow-[5px_5px_0_var(--color-s2s-yellow)]"
             title="Promeni lika"
           >
-            <SkinAvatar avatarId={user.avatar} size={104} showGlow />
+            <SkinAvatar avatarId={user.avatar} size={70} showGlow />
             <div className="absolute inset-0 bg-s2s-ink/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
               <Pencil className="w-6 h-6 text-s2s-yellow" strokeWidth={3} />
             </div>
@@ -120,9 +106,9 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
           </div>
 
           {/* Name plate */}
-          <div className="mt-8 relative w-full max-w-sm">
+          <div className="mt-6 relative w-full max-w-sm">
             <div
-              className="bg-s2s-blue text-white px-6 py-4 flex items-center justify-center gap-2 min-w-0 [clip-path:polygon(4.5%_0,78%_10%,98%_27%,96.5%_96%,0_100%)]"
+              className="bg-s2s-blue text-white px-6 py-3 flex items-center justify-center gap-2 min-w-0 [clip-path:polygon(4.5%_0,78%_10%,98%_27%,96.5%_96%,0_100%)]"
             >
               <h2 className="text-3xl sm:text-4xl font-display font-black uppercase truncate tracking-tight leading-[0.9]">
                 {user.username}
@@ -144,7 +130,7 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
 
           <button
             onClick={copyCode}
-            className="mt-3 inline-flex items-center space-x-1.5 bg-s2s-blue-dark text-white hover:bg-s2s-blue px-3 py-1 text-xs font-display font-black tracking-wider transition-colors s2s-focus -rotate-2 [clip-path:polygon(4%_0,100%_0,96%_100%,0_100%)]"
+            className="mt-2 inline-flex items-center space-x-1.5 bg-s2s-blue-dark text-white hover:bg-s2s-blue px-3 py-1 text-xs font-display font-black tracking-wider transition-colors s2s-focus -rotate-2 [clip-path:polygon(4%_0,100%_0,96%_100%,0_100%)]"
             title="Kopiraj kod"
           >
             <KeyRound className="w-3 h-3 text-s2s-yellow" strokeWidth={3} />
@@ -152,26 +138,26 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
             {copied ? <Check className="w-3 h-3 text-s2s-yellow" strokeWidth={3} /> : <Copy className="w-3 h-3" strokeWidth={3} />}
           </button>
 
-          <div className="mt-6 grid grid-cols-2 gap-4 w-full max-w-sm">
+          <div className="mt-3 grid grid-cols-2 gap-3 w-full max-w-[16rem]">
             <div className="s2s-plate s2s-plate--y s2s-tilt-a">
-              <div className="s2s-plate-in p-3 text-center">
+              <div className="s2s-plate-in px-2 py-1.5 text-center">
                 <span className="text-[10px] text-s2s-blue uppercase font-display font-black flex items-center justify-center gap-1">
                   <Award className="w-3 h-3" strokeWidth={3} /> REKORD
                 </span>
-                <span className="text-xl font-display font-black block">{user.highScore.toLocaleString()}</span>
+                <span className="text-base font-display font-black block leading-tight">{user.highScore.toLocaleString()}</span>
               </div>
             </div>
             <div className="s2s-plate s2s-plate--y s2s-tilt-b">
-              <div className="s2s-plate-in p-3 text-center">
+              <div className="s2s-plate-in px-2 py-1.5 text-center">
                 <span className="text-[10px] text-s2s-blue uppercase font-display font-black flex items-center justify-center gap-1">
                   <Layers className="w-3 h-3" strokeWidth={3} /> SPRAT
                 </span>
-                <span className="text-xl font-display font-black block">L{user.maxFloor}</span>
+                <span className="text-base font-display font-black block leading-tight">L{user.maxFloor}</span>
               </div>
             </div>
           </div>
 
-          <div className="mt-auto pt-8 w-full max-w-sm space-y-3">
+          <div className="mt-auto pt-3 w-full max-w-sm space-y-2">
             <button
               onClick={onPlay}
               aria-label="Započni igru"
@@ -186,7 +172,7 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
             </button>
             <button
               onClick={onLogout}
-              className="w-full p-2.5 bg-white text-s2s-ink border-[3px] border-s2s-ink shadow-[3px_3px_0_var(--color-s2s-blue-dark)] hover:bg-s2s-blue hover:text-white transition-colors active:translate-x-[2px] active:translate-y-[2px] active:shadow-none flex items-center justify-center space-x-1.5 text-xs font-display font-black uppercase s2s-focus"
+              className="w-full p-2 bg-white text-s2s-ink border-[3px] border-s2s-ink shadow-[3px_3px_0_var(--color-s2s-blue-dark)] hover:bg-s2s-blue hover:text-white transition-colors active:translate-x-[2px] active:translate-y-[2px] active:shadow-none flex items-center justify-center space-x-1.5 text-xs font-display font-black uppercase s2s-focus"
               title="Odjavi se"
             >
               <LogOut className="w-4 h-4" strokeWidth={3} />
@@ -237,12 +223,9 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
                       onChange={(e) => setNewUsername(e.target.value)}
                       maxLength={20}
                       placeholder="Unesite novo ime..."
-                      className="w-full bg-white border-[3px] border-s2s-ink shadow-[5px_5px_0_var(--color-s2s-yellow)] px-4 pt-5 pb-3 text-s2s-ink text-base font-body font-bold placeholder:text-black/40 focus:outline-none focus:bg-s2s-paper transition-colors"
+                      className="w-full bg-white border-[3px] border-s2s-ink shadow-[5px_5px_0_var(--color-s2s-yellow)] px-4 pt-5 pb-3 text-s2s-ink text-base font-body font-bold placeholder:text-black/40 focus:outline-none focus:bg-s2s-paper focus:shadow-[5px_5px_0_var(--color-s2s-blue)] transition-colors"
                       required
                     />
-                  </div>
-                  <div className="text-[10px] text-s2s-blue-dark text-right mt-2 font-body font-bold">
-                    {newUsername.length}/20 karaktera
                   </div>
                 </div>
 
@@ -270,9 +253,6 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
                           <SkinAvatar avatarId={avatar.id} size={52} />
                           <span className="text-[10px] font-display font-black uppercase mt-1 truncate w-full text-center">
                             {avatar.tag}
-                          </span>
-                          <span className="text-[9px] font-body font-bold opacity-70 truncate w-full text-center">
-                            {avatar.name}
                           </span>
                         </button>
                       );

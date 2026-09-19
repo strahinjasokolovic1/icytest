@@ -6,7 +6,7 @@ import { getSkin, getSkinImage, preloadSkins } from '../lib/skins';
 import { drawPlatform, preloadPlatformSprites } from '../lib/platformSprites';
 import { altitude01, drawBackground, drawWalls, initBackground } from '../lib/background';
 import { S2S, FONT_DISPLAY, FONT_BODY } from '../theme';
-import { Volume2, VolumeX, Pause, Play, Smartphone, Keyboard, Zap, Home, ChevronLeft, ChevronRight, Compass } from 'lucide-react';
+import { Volume2, VolumeX, Pause, Play, Zap, Home, ChevronLeft, ChevronRight, Compass } from 'lucide-react';
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
@@ -882,10 +882,6 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         ctx.textAlign = 'center';
         outlinedText('PAUZIRANO', 0, 0, S2S.yellow, 6);
         ctx.restore();
-        ctx.font = `700 14px ${FONT_BODY}`;
-        ctx.textAlign = 'center';
-        ctx.fillStyle = S2S.white;
-        ctx.fillText('[P] NASTAVI', canvasWidth / 2, canvasHeight / 2 + 22);
       }
 
       if (debugRef.current) {
@@ -1088,17 +1084,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       </div>
 
       {/* Control hint bar below canvas */}
-      <div className="w-full bg-s2s-blue-dark border-t-[3px] border-s2s-ink px-3 py-2 sm:p-3 flex items-center justify-between gap-2 text-xs text-white shrink-0 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-        <div className="flex items-center space-x-2">
-          {isDesktop ? (
-            <Keyboard className="w-4 h-4 text-s2s-yellow shrink-0" strokeWidth={3} />
-          ) : (
-            <Smartphone className="w-4 h-4 text-s2s-yellow shrink-0" strokeWidth={3} />
-          )}
-          <span className="font-body font-bold uppercase">
-            {isDesktop ? '← → / A D' : tiltEnabled ? 'Strelice + Tilt' : 'Strelice levo / desno'}
-          </span>
-        </div>
+      <div className="w-full bg-s2s-blue-dark border-t-[3px] border-s2s-ink px-3 py-2 sm:p-3 flex items-center justify-center gap-2 text-xs text-white shrink-0 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <div className="flex items-center space-x-1.5 bg-s2s-yellow text-s2s-ink px-3 py-1 font-display font-black text-[10px] uppercase rotate-[2.2deg] [clip-path:polygon(4%_0,100%_0,96%_100%,0_100%)]">
           <Zap className="w-3 h-3 fill-s2s-ink" />
           <span>AUTO JUMP</span>
