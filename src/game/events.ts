@@ -10,6 +10,7 @@ export type GameEvent =
       comboCount: number;
       scoreAdded: number;
       label: string;
+      scored: boolean;
     }
   | { type: 'comboIncrease'; comboCount: number }
   | { type: 'comboReset' }

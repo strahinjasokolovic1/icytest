@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { sound } from '../lib/audio';
 import { User } from '../types';
-import { GuaranaAvatar } from './GuaranaAvatar';
-import { getAvatarImage } from '../lib/avatarImages';
+import { SkinAvatar } from './SkinAvatar';
+import { getSkin, getSkinImage, preloadSkins } from '../lib/skins';
+import { drawPlatform, preloadPlatformSprites } from '../lib/platformSprites';
+import { altitude01, drawBackground, drawWalls, initBackground } from '../lib/background';
+import { S2S, FONT_DISPLAY, FONT_BODY } from '../theme';
 import { Volume2, VolumeX, Pause, Play, Smartphone, Keyboard, Zap, Home, ChevronLeft, ChevronRight, Compass } from 'lucide-react';
 import {
   CANVAS_HEIGHT,
@@ -11,7 +14,6 @@ import {
   GAME,
   LIQUID_HEIGHT,
   MAX_PHYSICS_STEPS,
-  TILE_CORNER_RADIUS,
   TILE_SIZE,
   WALL_THICKNESS,
   GameWorld,
@@ -75,23 +77,6 @@ interface ComboPopup {
   color?: string;
 }
 
-const TILE_SRC: Record<PlatformType, string> = {
-  normal: `${import.meta.env.BASE_URL}tiles/normal.png`,
-  vanishing: `${import.meta.env.BASE_URL}tiles/vanishing.png`,
-  spring: `${import.meta.env.BASE_URL}tiles/spring.png`,
-  rocket: `${import.meta.env.BASE_URL}tiles/rocket.png`,
-};
-
-function createTileImages() {
-  const images = {} as Record<PlatformType, HTMLImageElement>;
-  (Object.keys(TILE_SRC) as PlatformType[]).forEach((type) => {
-    const img = new Image();
-    img.src = TILE_SRC[type];
-    images[type] = img;
-  });
-  return images;
-}
-
 export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   user,
   globalTopScore,
@@ -127,7 +112,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     isPlaying: false,
     isPaused: false,
   });
-  const worldRef = useRef(new GameWorld(user?.avatar || 'guarana-original'));
+  const worldRef = useRef(new GameWorld(user?.avatar || 'default'));
   const debugRef = useRef(
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === '1'
   );
@@ -144,9 +129,10 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   const comboPopupsRef = useRef<ComboPopup[]>([]);
   const toxicBubblesRef = useRef<ToxicBubble[]>([]);
   const keysRef = useRef<Record<string, boolean>>({});
-  const tileImagesRef = useRef<Record<PlatformType, HTMLImageElement> | null>(null);
-  if (!tileImagesRef.current && typeof Image !== 'undefined') {
-    tileImagesRef.current = createTileImages();
+  if (typeof Image !== 'undefined') {
+    preloadPlatformSprites();
+    preloadSkins();
+    initBackground();
   }
 
   const initBubbles = () => {
@@ -218,7 +204,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     particlesRef.current = [];
     comboPopupsRef.current = [];
     worldRef.current.reset({
-      avatar: user?.avatar || 'guarana-original',
+      avatar: user?.avatar || 'default',
       desktopStart: isDesktopRef.current,
     });
     gameStateRef.current.isPlaying = true;
@@ -410,19 +396,23 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
           if (event.superJump) {
             sound.playSuperJump(event.comboCount);
             if (event.withParticles) {
-              addParticles(player.x + player.width / 2, player.y + player.height, '#facc15', 14);
+              addParticles(player.x + player.width / 2, player.y + player.height, S2S.yellow, 14);
             }
           } else {
             sound.playJump(Math.min(1, event.speedAbs / GAME.PLAYER.maxSpeed));
             if (event.withParticles) {
-              addParticles(player.x + player.width / 2, player.y + player.height, '#84cc16', 7);
+              addParticles(player.x + player.width / 2, player.y + player.height, S2S.white, 7);
             }
           }
           break;
         }
         case 'wallHit': {
           sound.playWallBounce();
-          addParticles(event.x, event.y, '#facc15', 8);
+          if (!event.scored) {
+            addParticles(event.x, event.y, S2S.white, 4);
+            break;
+          }
+          addParticles(event.x, event.y, S2S.yellow, 8);
           world.noteComboLabel(`${event.label} x${event.comboCount}`);
           triggerComboPopup(
             `${event.label} +${event.scoreAdded}`,
@@ -437,27 +427,27 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         }
         case 'rocket': {
           sound.playRocketLaunch();
-          addParticles(event.x, event.y, '#06b6d4', 8, true);
-          addParticles(event.x, event.y, '#ec4899', 6, true);
-          addParticles(event.x, event.y, '#fbbf24', 6, true);
-          triggerComboPopup('NITRO! +2000', 2000, player.x, player.y - world.cameraY, '#06b6d4');
+          addParticles(event.x, event.y, S2S.yellow, 8, true);
+          addParticles(event.x, event.y, S2S.white, 6, true);
+          addParticles(event.x, event.y, S2S.blue, 6, true);
+          triggerComboPopup('NITRO! +2000', 2000, player.x, player.y - world.cameraY, S2S.yellow);
           break;
         }
         case 'spring': {
           sound.playSuperJump(3);
-          addParticles(event.x, event.y, '#f59e0b', 16);
-          triggerComboPopup('SUPER JUMP!', 300, player.x, player.y - world.cameraY, '#eab308');
+          addParticles(event.x, event.y, S2S.yellow, 16);
+          triggerComboPopup('SUPER JUMP!', 300, player.x, player.y - world.cameraY, S2S.yellow);
           break;
         }
         case 'vanish': {
           sound.playPlatformBreak();
-          addParticles(event.x, event.y, '#ef4444', 12, false, true);
-          addParticles(event.x - event.width * 0.25, event.y, '#f97316', 8, false, true);
-          addParticles(event.x + event.width * 0.25, event.y, '#7f1d1d', 8, false, true);
+          addParticles(event.x, event.y, S2S.white, 12, false, true);
+          addParticles(event.x - event.width * 0.25, event.y, S2S.blueDark, 8, false, true);
+          addParticles(event.x + event.width * 0.25, event.y, S2S.ink, 8, false, true);
           break;
         }
         case 'crumble':
-          addParticles(event.x, event.y, '#ef4444', 10, false, true);
+          addParticles(event.x, event.y, S2S.white, 10, false, true);
           break;
         case 'platformBreak':
           sound.playPlatformBreak();
@@ -515,9 +505,9 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
         if (world.player.isRocketFlying) {
           const p = world.player;
-          addParticles(p.x + 8, p.y + p.height, '#06b6d4', 2, true);
-          addParticles(p.x + p.width - 8, p.y + p.height, '#f43f5e', 2, true);
-          addParticles(p.x + p.width / 2, p.y + p.height + 4, '#fbbf24', 2, true);
+          addParticles(p.x + 8, p.y + p.height, S2S.yellow, 2, true);
+          addParticles(p.x + p.width - 8, p.y + p.height, S2S.white, 2, true);
+          addParticles(p.x + p.width / 2, p.y + p.height + 4, S2S.yellow, 2, true);
         }
       }
       if (physicsSteps >= MAX_PHYSICS_STEPS) {
@@ -537,122 +527,94 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       // 2. RENDER CANVAS GRAPHICS
       ctx.clearRect(0, 0, canvasWidth, canvasHeight);
 
-      // Background Tower Gradient
-      const bgGrad = ctx.createLinearGradient(0, 0, 0, canvasHeight);
-      bgGrad.addColorStop(0, '#040406');
-      bgGrad.addColorStop(0.5, '#0c0c10');
-      bgGrad.addColorStop(1, '#040406');
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, canvasWidth, canvasHeight);
-
-      // Background Grid lines
-      ctx.strokeStyle = 'rgba(34, 197, 94, 0.04)';
-      ctx.lineWidth = 1;
-      for (let gy = 0; gy < canvasHeight; gy += 30) {
-        ctx.beginPath();
-        ctx.moveTo(WALL_THICKNESS, gy);
-        ctx.lineTo(canvasWidth - WALL_THICKNESS, gy);
-        ctx.stroke();
-      }
-
-      // Tower Side Walls
-      const wallGrad = ctx.createLinearGradient(0, 0, 18, 0);
-      wallGrad.addColorStop(0, '#22c55e');
-      wallGrad.addColorStop(0.3, '#15803d');
-      wallGrad.addColorStop(1, '#09090b');
-      ctx.fillStyle = wallGrad;
-      ctx.fillRect(0, 0, 18, canvasHeight);
-
-      const rightWallGrad = ctx.createLinearGradient(canvasWidth - 18, 0, canvasWidth, 0);
-      rightWallGrad.addColorStop(0, '#09090b');
-      rightWallGrad.addColorStop(0.7, '#15803d');
-      rightWallGrad.addColorStop(1, '#22c55e');
-      ctx.fillStyle = rightWallGrad;
-      ctx.fillRect(canvasWidth - 18, 0, 18, canvasHeight);
+      // Background: blue paper that darkens to black as the climb progresses
+      const alt = altitude01(world.maxFloorReached);
+      const reducedMotion =
+        typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const wallStyle = drawBackground(ctx, canvasWidth, canvasHeight, state.cameraY, alt, time, reducedMotion);
+      drawWalls(ctx, canvasWidth, canvasHeight, WALL_THICKNESS, state.cameraY, wallStyle.color);
 
       // Save context for camera transformation
       ctx.save();
       ctx.translate(0, -state.cameraY);
 
-      // TARGET RECORD MARKERS (Clean typography, no emojis)
+      // TARGET RECORD MARKERS
+      const drawChip = (text: string, x: number, y: number, fill: string, color: string) => {
+        ctx.save();
+        ctx.font = `900 11px ${FONT_DISPLAY}`;
+        const tw = ctx.measureText(text.toUpperCase()).width;
+        ctx.translate(x, y);
+        ctx.rotate((-2 * Math.PI) / 180);
+        ctx.fillStyle = S2S.ink;
+        ctx.fillRect(-1, -14, tw + 14, 20);
+        ctx.fillStyle = fill;
+        ctx.fillRect(1, -12, tw + 10, 16);
+        ctx.fillStyle = color;
+        ctx.textAlign = 'left';
+        ctx.fillText(text.toUpperCase(), 6, 0);
+        ctx.restore();
+      };
+
       if (user && user.maxFloor > 0) {
         const pbY = estimateFloorY(user.maxFloor);
-        ctx.strokeStyle = '#4ade80';
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = S2S.white;
+        ctx.lineWidth = 2;
         ctx.setLineDash([8, 4]);
         ctx.beginPath();
         ctx.moveTo(18, pbY);
         ctx.lineTo(canvasWidth - 18, pbY);
         ctx.stroke();
         ctx.setLineDash([]);
-
-        ctx.fillStyle = '#4ade80';
-        ctx.font = 'bold 11px sans-serif';
-        ctx.fillText(`Lični Rekord: L${user.maxFloor}`, 24, pbY - 6);
+        drawChip(`Lični rekord: L${user.maxFloor}`, 26, pbY - 8, S2S.blue, S2S.white);
       }
 
       if (globalTopScore > 0) {
         const topFloorApprox = Math.round(globalTopScore / 170);
         const topY = estimateFloorY(topFloorApprox);
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = S2S.yellow;
+        ctx.lineWidth = 2;
         ctx.setLineDash([6, 4]);
         ctx.beginPath();
         ctx.moveTo(18, topY);
         ctx.lineTo(canvasWidth - 18, topY);
         ctx.stroke();
         ctx.setLineDash([]);
-
-        ctx.fillStyle = '#facc15';
-        ctx.font = 'bold 11px sans-serif';
-        ctx.fillText(`Top #1 (${globalTopUser}): L${topFloorApprox}`, canvasWidth - 210, topY - 6);
+        drawChip(`Top #1 (${globalTopUser}): L${topFloorApprox}`, canvasWidth - 230, topY - 8, S2S.yellow, S2S.ink);
       }
 
-      // DRAW PLATFORMS as whole tile sprites
-      const tileImages = tileImagesRef.current;
+      // DRAW PLATFORMS (cap | filler | emblem | filler | cap, never squashed)
       for (const plat of world.platforms) {
         if (plat.isCracked) continue;
-        if (plat.y < state.cameraY - TILE_SIZE || plat.y > state.cameraY + canvasHeight + TILE_SIZE) continue;
+        if (plat.y < state.cameraY - TILE_SIZE * 2 || plat.y > state.cameraY + canvasHeight + TILE_SIZE) continue;
 
-        const img = tileImages?.[plat.type];
-        const pulse = Math.sin(time * 0.008 + (plat.pulsePhase || 0)) * 0.25 + 0.75;
+        const pulse = Math.sin(time * 0.008 + (plat.pulsePhase || 0)) * 0.5 + 0.5;
         const crumblingBlink = plat.isCrumbling && Math.floor(plat.crumbleTimer / 4) % 2 === 0;
 
         ctx.save();
         if (plat.isCrumbling) {
           ctx.globalAlpha = crumblingBlink ? 0.35 : 0.9;
         }
-        if (plat.type === 'rocket') {
-          ctx.shadowColor = '#38bdf8';
-          ctx.shadowBlur = 10 * pulse;
-        } else if (plat.type === 'spring') {
-          ctx.shadowColor = '#eab308';
-          ctx.shadowBlur = 8 * pulse;
-        }
 
-        const count = plat.tiles || Math.round(plat.width / TILE_SIZE);
-        if (img && img.complete && img.naturalWidth > 0) {
-          for (let i = 0; i < count; i++) {
-            const tx = plat.x + i * TILE_SIZE;
-            ctx.save();
-            ctx.beginPath();
-            ctx.roundRect(tx, plat.y, TILE_SIZE, TILE_SIZE, TILE_CORNER_RADIUS);
-            ctx.clip();
-            ctx.drawImage(img, tx, plat.y, TILE_SIZE, TILE_SIZE);
-            ctx.restore();
-          }
-        } else {
-          ctx.beginPath();
-          ctx.roundRect(plat.x, plat.y, plat.width, plat.height, TILE_CORNER_RADIUS);
+        if (!drawPlatform(ctx, plat.type, plat.x, plat.y, plat.width)) {
           ctx.fillStyle =
             plat.type === 'rocket'
-              ? '#2563eb'
+              ? S2S.blue
               : plat.type === 'spring'
-                ? '#eab308'
+                ? S2S.yellow
                 : plat.type === 'vanishing'
-                  ? '#dc2626'
-                  : '#16a34a';
-          ctx.fill();
+                  ? S2S.yellowWarm
+                  : S2S.white;
+          ctx.fillRect(plat.x, plat.y, plat.width, plat.height);
+          ctx.strokeStyle = S2S.ink;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(plat.x, plat.y, plat.width, plat.height);
+        }
+
+        if ((plat.type === 'rocket' || plat.type === 'spring') && !reducedMotion) {
+          ctx.globalAlpha = 0.35 + pulse * 0.5;
+          ctx.strokeStyle = S2S.yellow;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(plat.x - 2, plat.y - 2, plat.width + 4, plat.height + 4);
         }
         ctx.restore();
       }
@@ -694,128 +656,136 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         ctx.restore();
       }
 
-      // DRAW GUARANA OWL AVATAR HEAD ONLY
+      // DRAW PLAYER SKIN
       const p = player;
-      const charAvatar = p.avatar || 'guarana-original';
-      const avatarImg = getAvatarImage(charAvatar);
+      const skin = getSkin(p.avatar);
+      const skinImg = getSkinImage(p.avatar);
+      const outlineW = p.isRocketFlying
+        ? 4
+        : p.glowTier >= 2
+          ? 3
+          : p.glowTier >= 1 || Math.abs(p.vx) > GAME.PLAYER.maxSpeed || p.isFlipping
+            ? 2
+            : 0;
 
       ctx.save();
-      ctx.translate(p.x + p.width / 2, p.y + p.height / 2);
+      const pivotY = p.y + p.height * 0.6;
+      ctx.translate(p.x + p.width / 2, pivotY);
       if (p.rotation) {
         ctx.rotate((p.rotation * Math.PI) / 180);
       }
-
-      if (p.isRocketFlying) {
-        ctx.shadowColor = '#06b6d4';
-        ctx.shadowBlur = 18;
-      } else if (p.glowTier >= 2) {
-        ctx.shadowColor = '#f43f5e';
-        ctx.shadowBlur = 20;
-      } else if (p.glowTier >= 1 || Math.abs(p.vx) > GAME.PLAYER.maxSpeed) {
-        ctx.shadowColor = '#facc15';
-        ctx.shadowBlur = 16;
-      } else if (p.isFlipping) {
-        ctx.shadowColor = '#f97316';
-        ctx.shadowBlur = 12;
-      }
-
       if (!p.facingRight) {
         ctx.scale(-1, 1);
       }
 
-      if (avatarImg.complete && avatarImg.naturalWidth > 0) {
-        ctx.drawImage(avatarImg, -p.width / 2, -p.height / 2, p.width, p.height);
+      if (skinImg.complete && skinImg.naturalWidth > 0) {
+        const fit = Math.min((p.height * 1.15) / skin.height, (p.width * 1.15) / skin.width);
+        const dw = skin.width * fit;
+        const dh = skin.height * fit;
+        const dx = -dw / 2;
+        const dy = p.y + p.height - pivotY - dh;
+        if (outlineW > 0) {
+          ctx.shadowColor = S2S.yellow;
+          ctx.shadowBlur = 0;
+          for (const [ox, oy] of [[-outlineW, 0], [outlineW, 0], [0, -outlineW], [0, outlineW]]) {
+            ctx.shadowOffsetX = ox;
+            ctx.shadowOffsetY = oy;
+            ctx.drawImage(skinImg, dx, dy, dw, dh);
+          }
+          ctx.shadowColor = 'transparent';
+          ctx.shadowOffsetX = 0;
+          ctx.shadowOffsetY = 0;
+        }
+        ctx.drawImage(skinImg, dx, dy, dw, dh);
       } else {
-        ctx.fillStyle = '#09090b';
-        ctx.beginPath();
-        ctx.arc(0, 0, p.width / 2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#22c55e';
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
+        const fy = p.y + p.height - pivotY - p.height;
+        ctx.fillStyle = S2S.blue;
+        ctx.fillRect(-p.width / 2, fy, p.width, p.height);
+        ctx.strokeStyle = S2S.ink;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(-p.width / 2, fy, p.width, p.height);
       }
 
       ctx.restore(); // player sprite
 
       ctx.restore(); // camera
 
+      const outlinedText = (text: string, x: number, y: number, fill: string, strokeW = 4) => {
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = strokeW;
+        ctx.strokeStyle = S2S.ink;
+        ctx.strokeText(text, x, y);
+        ctx.fillStyle = fill;
+        ctx.fillText(text, x, y);
+      };
+
+      // DEATH TIDE: yellow mass with a black zigzag edge
       const liquidTopY = canvasHeight - LIQUID_HEIGHT;
       const liquidGrad = ctx.createLinearGradient(0, liquidTopY, 0, canvasHeight);
-      liquidGrad.addColorStop(0, 'rgba(16, 185, 129, 0.94)');
-      liquidGrad.addColorStop(0.25, 'rgba(5, 150, 105, 0.96)');
-      liquidGrad.addColorStop(0.65, 'rgba(6, 78, 59, 0.98)');
-      liquidGrad.addColorStop(1, '#022c22');
+      liquidGrad.addColorStop(0, S2S.yellow);
+      liquidGrad.addColorStop(0.35, S2S.yellowWarm);
+      liquidGrad.addColorStop(1, S2S.yellowDeep);
       ctx.fillStyle = liquidGrad;
 
+      const tooth = 18;
+      const depth = 10;
+      const shift = reducedMotion ? 0 : (time * 0.03) % (tooth * 2);
+      const clampX = (x: number) => Math.max(WALL_THICKNESS, Math.min(canvasWidth - WALL_THICKNESS, x));
       ctx.beginPath();
-      ctx.moveTo(18, canvasHeight);
-      ctx.lineTo(18, liquidTopY);
-      for (let x = 18; x <= canvasWidth - 18; x += 6) {
-        const wave =
-          Math.sin(time * 0.005 + x * 0.035) * 5 +
-          Math.sin(time * 0.009 + x * 0.06) * 2.5;
-        ctx.lineTo(x, liquidTopY + wave);
+      ctx.moveTo(WALL_THICKNESS, canvasHeight);
+      ctx.lineTo(WALL_THICKNESS, liquidTopY);
+      for (let i = -2; i * tooth <= canvasWidth + tooth * 2; i++) {
+        const tx = WALL_THICKNESS + i * tooth + shift;
+        const ty = liquidTopY + (Math.abs(i) % 2 === 0 ? -depth : 0);
+        ctx.lineTo(clampX(tx), ty);
       }
-      ctx.lineTo(canvasWidth - 18, canvasHeight);
+      ctx.lineTo(canvasWidth - WALL_THICKNESS, canvasHeight);
       ctx.closePath();
       ctx.fill();
-
-      ctx.strokeStyle = '#a3e635';
-      ctx.lineWidth = 4;
-      ctx.shadowColor = '#84cc16';
-      ctx.shadowBlur = 12;
-      ctx.stroke();
-      ctx.shadowBlur = 0;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
-      ctx.lineWidth = 1.5;
+      ctx.lineJoin = 'miter';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = S2S.ink;
       ctx.stroke();
 
       for (const b of toxicBubblesRef.current) {
         const bY = liquidTopY + b.relY;
         const bX = b.x + Math.sin(b.phase) * 4;
         if (bY < liquidTopY || bY > canvasHeight) continue;
-        ctx.save();
-        ctx.fillStyle = `rgba(163, 230, 53, ${b.alpha * 0.65})`;
-        ctx.beginPath();
-        ctx.arc(bX, bY, b.size, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-        ctx.beginPath();
-        ctx.arc(bX - b.size * 0.3, bY - b.size * 0.3, b.size * 0.35, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        ctx.fillStyle = `rgba(255, 255, 255, ${b.alpha * 0.8})`;
+        ctx.fillRect(bX - b.size / 2, bY - b.size / 2, b.size, b.size);
       }
 
+      // COMBO GAUGE
       const overlayGauge = state.comboGauge;
       const barWidth = 12;
       const barHeight = 140;
-      const barX = canvasWidth - 22;
+      const barX = canvasWidth - 34;
       const barY = 48;
-      ctx.fillStyle = 'rgba(24, 24, 27, 0.85)';
+      ctx.fillStyle = S2S.blueDark;
+      ctx.fillRect(barX - 1, barY - 1, barWidth + 8, barHeight + 8);
+      ctx.fillStyle = S2S.ink;
       ctx.fillRect(barX - 3, barY - 3, barWidth + 6, barHeight + 6);
-      ctx.fillStyle = '#3f3f46';
+      ctx.fillStyle = S2S.white;
       ctx.fillRect(barX, barY, barWidth, barHeight);
       const fillHeight = (overlayGauge.value / overlayGauge.max) * barHeight;
-      ctx.fillStyle = overlayGauge.value > 70 ? '#ef4444' : overlayGauge.value > 50 ? '#f97316' : '#eab308';
+      ctx.fillStyle =
+        overlayGauge.value > 70 ? S2S.yellow : overlayGauge.value > 50 ? S2S.blueDark : S2S.blue;
       ctx.fillRect(barX, barY + barHeight - fillHeight, barWidth, fillHeight);
-      ctx.strokeStyle = '#facc15';
-      ctx.strokeRect(barX, barY, barWidth, barHeight);
-      ctx.fillStyle = '#facc15';
-      ctx.font = '900 9px sans-serif';
+      ctx.font = `900 10px ${FONT_DISPLAY}`;
       ctx.textAlign = 'center';
-      ctx.fillText('COMBO', barX + barWidth / 2, barY - 8);
+      outlinedText('COMBO', barX + barWidth / 2, barY - 10, S2S.white, 3);
 
       if (overlayGauge.displayTimer > 0 && overlayGauge.labelText) {
-        ctx.fillStyle = '#f97316';
-        ctx.font = 'italic 900 26px sans-serif';
+        ctx.save();
+        ctx.translate(canvasWidth / 2, 86);
+        ctx.rotate((-3 * Math.PI) / 180);
+        ctx.font = `900 28px ${FONT_DISPLAY}`;
         ctx.textAlign = 'center';
-        ctx.shadowColor = '#000';
-        ctx.shadowBlur = 10;
-        ctx.fillText(`${overlayGauge.labelText} +${overlayGauge.comboCount}`, canvasWidth / 2, 86);
-        ctx.shadowBlur = 0;
+        outlinedText(`${overlayGauge.labelText} +${overlayGauge.comboCount}`.toUpperCase(), 0, 0, S2S.yellow, 5);
+        ctx.restore();
       }
 
-      // COMBO POPUPS (Clean typography, no emojis)
+      // COMBO POPUPS
       for (let i = comboPopupsRef.current.length - 1; i >= 0; i--) {
         const popup = comboPopupsRef.current[i];
         popup.y -= 1.2 * visualScale;
@@ -830,30 +800,30 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         ctx.save();
         ctx.globalAlpha = popup.alpha;
         ctx.translate(popup.x, popup.y);
+        ctx.rotate((-3 * Math.PI) / 180);
         ctx.scale(popup.scale, popup.scale);
-
-        ctx.fillStyle = popup.color || '#facc15';
-        ctx.font = '900 18px sans-serif';
+        ctx.font = `900 20px ${FONT_DISPLAY}`;
         ctx.textAlign = 'center';
-        ctx.shadowColor = '#000000';
-        ctx.shadowBlur = 8;
-        ctx.fillText(popup.text, 0, 0);
-
+        outlinedText(popup.text.toUpperCase(), 0, 0, popup.color || S2S.yellow, 4);
         ctx.restore();
       }
 
       // PAUSE OVERLAY
       if (flow.isPaused) {
-        ctx.fillStyle = 'rgba(5, 5, 5, 0.85)';
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
         ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
-        ctx.fillStyle = '#22c55e';
-        ctx.font = '900 28px sans-serif';
+        ctx.save();
+        ctx.translate(canvasWidth / 2, canvasHeight / 2 - 15);
+        ctx.rotate((-3 * Math.PI) / 180);
+        ctx.font = `900 40px ${FONT_DISPLAY}`;
         ctx.textAlign = 'center';
-        ctx.fillText('PAUZIRANO', canvasWidth / 2, canvasHeight / 2 - 15);
-        ctx.font = 'bold 13px sans-serif';
-        ctx.fillStyle = '#a1a1aa';
-        ctx.fillText('[P] NASTAVI', canvasWidth / 2, canvasHeight / 2 + 15);
+        outlinedText('PAUZIRANO', 0, 0, S2S.yellow, 6);
+        ctx.restore();
+        ctx.font = `700 14px ${FONT_BODY}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = S2S.white;
+        ctx.fillText('[P] NASTAVI', canvasWidth / 2, canvasHeight / 2 + 22);
       }
 
       if (debugRef.current) {
@@ -870,8 +840,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         ctx.save();
         ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
         ctx.fillRect(22, 44, 220, 128);
-        ctx.fillStyle = '#a3e635';
-        ctx.font = '11px monospace';
+        ctx.fillStyle = S2S.yellow;
+        ctx.font = `700 11px ${FONT_BODY}`;
         ctx.textAlign = 'left';
         lines.forEach((line, i) => {
           ctx.fillText(line, 30, 64 + i * 16);
@@ -889,54 +859,56 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     };
   }, [onGameOver, user, globalTopScore, globalTopUser]);
 
+  const iconBtn =
+    'p-2 sm:p-2.5 bg-white text-s2s-ink border-[3px] border-s2s-ink shadow-[3px_3px_0_var(--color-s2s-blue-dark)] hover:bg-s2s-yellow transition-colors active:translate-x-[2px] active:translate-y-[2px] active:shadow-none s2s-focus flex items-center gap-1';
+
+  const dpadBtn =
+    'pointer-events-auto s2s-plate s2s-plate--k s2s-press h-[4.75rem] w-[4.75rem] select-none touch-none [--plate-bg:var(--color-s2s-yellow)]';
+
   return (
-    <div className="flex flex-col w-full h-full min-h-0 min-w-0 overflow-hidden bg-[#070709]">
+    <div className="flex flex-col w-full h-full min-h-0 min-w-0 overflow-hidden bg-s2s-blue font-body">
       {/* Game Header Stats Bar */}
-      <div className="w-full bg-zinc-950 border-b-2 border-lime-500/40 px-2 py-1.5 sm:px-4 sm:py-2 flex items-center justify-between gap-2 min-w-0 shadow-2xl text-white shrink-0 pt-[max(0.375rem,env(safe-area-inset-top))]">
-        <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
-          <div className="bg-black/90 border border-lime-500/40 px-2 py-1 sm:px-3 sm:py-1.5 rounded-2xl shadow-inner">
-            <span className="text-[9px] sm:text-[10px] text-lime-400 block font-black uppercase tracking-wider">REZULTAT</span>
-            <span className="text-base sm:text-xl font-black text-lime-400 font-mono tracking-tight tabular-nums">{currentScore}</span>
+      <div className="w-full bg-s2s-blue border-b-[3px] border-s2s-ink px-2 py-2 sm:px-4 sm:py-2.5 flex items-center justify-between gap-2 min-w-0 text-white shrink-0 pt-[max(0.5rem,env(safe-area-inset-top))]">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="s2s-plate s2s-tilt-a">
+            <div className="s2s-plate-in px-3 py-1 sm:px-4 sm:py-1.5">
+              <span className="text-[9px] sm:text-[10px] text-s2s-blue block font-display font-black uppercase tracking-wider">REZULTAT</span>
+              <span className="text-base sm:text-xl font-display font-black tracking-tight tabular-nums">{currentScore}</span>
+            </div>
           </div>
 
-          <div className="bg-black/90 border border-yellow-500/40 px-2 py-1 sm:px-3 sm:py-1.5 rounded-2xl shadow-inner">
-            <span className="text-[9px] sm:text-[10px] text-yellow-400 block font-black uppercase tracking-wider">SPRAT</span>
-            <span className="text-base sm:text-xl font-black text-yellow-400 font-mono tracking-tight">L{currentFloor}</span>
+          <div className="s2s-plate s2s-plate--y s2s-tilt-b">
+            <div className="s2s-plate-in px-3 py-1 sm:px-4 sm:py-1.5">
+              <span className="text-[9px] sm:text-[10px] text-s2s-blue block font-display font-black uppercase tracking-wider">SPRAT</span>
+              <span className="text-base sm:text-xl font-display font-black tracking-tight">L{currentFloor}</span>
+            </div>
           </div>
         </div>
 
         {/* Game Controls */}
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           {onExitToMenu && (
-            <button
-              onClick={onExitToMenu}
-              className="p-2 sm:p-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors border border-zinc-700 active:scale-95 flex items-center space-x-1"
-              title="Povratak u glavni meni"
-            >
-              <Home className="w-4 h-4" />
-              <span className="text-xs font-bold hidden sm:inline">Meni</span>
+            <button onClick={onExitToMenu} className={iconBtn} title="Povratak u glavni meni">
+              <Home className="w-4 h-4" strokeWidth={3} />
+              <span className="text-xs font-display font-black uppercase hidden sm:inline">Meni</span>
             </button>
           )}
 
-          <button
-            onClick={toggleMute}
-            className="p-2 sm:p-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 transition-colors border border-zinc-700 active:scale-95"
-            title={isMuted ? 'Uključi Zvuk' : 'Isključi Zvuk'}
-          >
-            {isMuted ? <VolumeX className="w-5 h-5 text-red-400" /> : <Volume2 className="w-5 h-5 text-lime-400" />}
+          <button onClick={toggleMute} className={iconBtn} title={isMuted ? 'Uključi Zvuk' : 'Isključi Zvuk'}>
+            {isMuted ? (
+              <VolumeX className="w-5 h-5 text-s2s-error" strokeWidth={3} />
+            ) : (
+              <Volume2 className="w-5 h-5 text-s2s-blue" strokeWidth={3} />
+            )}
           </button>
 
           {!isDesktop && (
             <button
               onClick={toggleTilt}
-              className={`p-2 sm:p-2.5 rounded-xl transition-colors border active:scale-95 ${
-                tiltEnabled
-                  ? 'bg-lime-500/20 border-lime-400 text-lime-300'
-                  : 'bg-zinc-900 border-zinc-700 text-zinc-400'
-              }`}
+              className={`${iconBtn} ${tiltEnabled ? '!bg-s2s-yellow' : ''}`}
               title={tiltEnabled ? 'Isključi tilt' : 'Uključi tilt'}
             >
-              <Compass className="w-5 h-5" />
+              <Compass className="w-5 h-5" strokeWidth={3} />
             </button>
           )}
 
@@ -946,10 +918,14 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
                 setIsPaused((prev) => !prev);
                 gameStateRef.current.isPaused = !gameStateRef.current.isPaused;
               }}
-              className="p-2 sm:p-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 transition-colors border border-zinc-700 active:scale-95"
+              className={iconBtn}
               title={isPaused ? 'Nastavi igru' : 'Pauziraj igru'}
             >
-              {isPaused ? <Play className="w-5 h-5 text-lime-400" /> : <Pause className="w-5 h-5 text-yellow-400" />}
+              {isPaused ? (
+                <Play className="w-5 h-5 text-s2s-blue" strokeWidth={3} />
+              ) : (
+                <Pause className="w-5 h-5" strokeWidth={3} />
+              )}
             </button>
           )}
         </div>
@@ -958,7 +934,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       {/* Main Canvas Container */}
       <div
         ref={stageRef}
-        className="relative flex-1 min-h-0 w-full bg-[#050506] overflow-hidden flex items-center justify-center"
+        className="relative flex-1 min-h-0 w-full bg-s2s-blue-dark overflow-hidden flex items-center justify-center"
       >
         <canvas
           ref={canvasRef}
@@ -971,36 +947,38 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
           }
         />
 
-        {/* Minimalist Overlay when game has not started (Clean, zero text clutter) */}
+        {/* Overlay when the game has not started */}
         {!isPlaying && (
-          <div className="absolute inset-0 bg-black/85 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-10 text-white">
+          <div className="absolute inset-0 bg-s2s-ink/75 flex flex-col items-center justify-center p-6 text-center z-10 text-white overflow-y-auto">
             <div className="mb-4">
-              <GuaranaAvatar avatarId={user?.avatar || 'guarana-original'} size={88} showGlow />
+              <SkinAvatar avatarId={user?.avatar || 'default'} size={96} showGlow />
             </div>
 
-            <h2 className="text-2xl sm:text-3xl font-black italic text-white mb-6 tracking-tight text-center">
-              GUARANA <span className="text-lime-400">NO SLEEP</span> CLIMB
+            <h2 className="font-display font-black uppercase text-3xl sm:text-4xl text-s2s-yellow mb-6 tracking-tight text-center s2s-tilt-a [-webkit-text-stroke:2px_#000] [paint-order:stroke_fill]">
+              S2S <span className="text-white">Climb</span>
             </h2>
 
             {user && (
-              <div className="bg-zinc-950/90 border border-zinc-800 rounded-2xl p-3 w-full max-w-xs mb-6 flex items-center justify-between text-left shadow-inner">
-                <div>
-                  <span className="text-[9px] text-zinc-500 font-black uppercase block">REKORD</span>
-                  <span className="text-base font-black text-lime-400 font-mono">{user.highScore.toLocaleString()}</span>
-                </div>
-                <div className="text-right">
-                  <span className="text-[9px] text-zinc-500 font-black uppercase block">SPRAT</span>
-                  <span className="text-base font-black text-yellow-400 font-mono">L{user.maxFloor}</span>
+              <div className="s2s-plate s2s-plate--y w-full max-w-xs mb-7 s2s-tilt-b">
+                <div className="s2s-plate-in p-3 flex items-center justify-between text-left">
+                  <div>
+                    <span className="text-[10px] text-s2s-blue-dark font-display font-black uppercase block">REKORD</span>
+                    <span className="text-lg font-display font-black">{user.highScore.toLocaleString()}</span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[10px] text-s2s-blue-dark font-display font-black uppercase block">SPRAT</span>
+                    <span className="text-lg font-display font-black">L{user.maxFloor}</span>
+                  </div>
                 </div>
               </div>
             )}
 
             <button
               onClick={startGame}
-              className="w-full max-w-xs bg-gradient-to-r from-lime-500 via-emerald-400 to-lime-400 hover:from-lime-400 hover:to-emerald-300 text-black font-black py-4 px-8 rounded-2xl shadow-[0_0_35px_rgba(34,197,94,0.45)] transition-all transform hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center space-x-2.5 text-lg uppercase tracking-wider"
+              aria-label="Započni igru"
+              className="w-full max-w-xs s2s-focus transition-transform duration-200 hover:-translate-y-0.5 hover:rotate-[-2deg] hover:[filter:drop-shadow(4px_4px_0_#FFD720)] active:translate-y-0.5"
             >
-              <Play className="w-6 h-6 fill-current" />
-              <span>ZAPOČNI IGRU</span>
+              <img src={`${import.meta.env.BASE_URL}ui/start-button.svg`} alt="Započni igru" className="w-full h-auto block" draggable={false} />
             </button>
           </div>
         )}
@@ -1010,11 +988,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
             <button
               type="button"
               aria-label="Levo"
-              className={`pointer-events-auto flex h-[4.75rem] w-[4.75rem] items-center justify-center rounded-full border-2 select-none touch-none ${
-                heldDir === 'left'
-                  ? 'bg-lime-400 text-black border-lime-200 scale-95'
-                  : 'bg-black/55 text-lime-300 border-lime-400/50'
-              }`}
+              className={dpadBtn}
               onContextMenu={(e) => e.preventDefault()}
               onPointerDown={(e) => {
                 e.preventDefault();
@@ -1025,16 +999,14 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
               onPointerCancel={() => holdDir('left', false)}
               onLostPointerCapture={() => holdDir('left', false)}
             >
-              <ChevronLeft className="h-10 w-10" strokeWidth={3} />
+              <span className="s2s-plate-in h-full w-full flex items-center justify-center" style={heldDir === 'left' ? { background: 'var(--color-s2s-white)' } : undefined}>
+                <ChevronLeft className="h-10 w-10" strokeWidth={4} />
+              </span>
             </button>
             <button
               type="button"
               aria-label="Desno"
-              className={`pointer-events-auto flex h-[4.75rem] w-[4.75rem] items-center justify-center rounded-full border-2 select-none touch-none ${
-                heldDir === 'right'
-                  ? 'bg-lime-400 text-black border-lime-200 scale-95'
-                  : 'bg-black/55 text-lime-300 border-lime-400/50'
-              }`}
+              className={dpadBtn}
               onContextMenu={(e) => e.preventDefault()}
               onPointerDown={(e) => {
                 e.preventDefault();
@@ -1045,26 +1017,28 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
               onPointerCancel={() => holdDir('right', false)}
               onLostPointerCapture={() => holdDir('right', false)}
             >
-              <ChevronRight className="h-10 w-10" strokeWidth={3} />
+              <span className="s2s-plate-in h-full w-full flex items-center justify-center" style={heldDir === 'right' ? { background: 'var(--color-s2s-white)' } : undefined}>
+                <ChevronRight className="h-10 w-10" strokeWidth={4} />
+              </span>
             </button>
           </div>
         )}
       </div>
 
-      {/* Sleek Control Bar below canvas */}
-      <div className="w-full bg-zinc-950 border-t-2 border-lime-500/40 px-3 py-2 sm:p-3 flex items-center justify-between gap-2 text-xs text-zinc-400 shadow-2xl shrink-0 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      {/* Control hint bar below canvas */}
+      <div className="w-full bg-s2s-blue-dark border-t-[3px] border-s2s-ink px-3 py-2 sm:p-3 flex items-center justify-between gap-2 text-xs text-white shrink-0 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <div className="flex items-center space-x-2">
           {isDesktop ? (
-            <Keyboard className="w-4 h-4 text-lime-400 shrink-0" />
+            <Keyboard className="w-4 h-4 text-s2s-yellow shrink-0" strokeWidth={3} />
           ) : (
-            <Smartphone className="w-4 h-4 text-lime-400 shrink-0" />
+            <Smartphone className="w-4 h-4 text-s2s-yellow shrink-0" strokeWidth={3} />
           )}
-          <span className="font-mono text-zinc-300">
+          <span className="font-body font-bold uppercase">
             {isDesktop ? '← → / A D' : tiltEnabled ? 'Strelice + Tilt' : 'Strelice levo / desno'}
           </span>
         </div>
-        <div className="flex items-center space-x-1.5 bg-lime-500/15 text-lime-400 px-2.5 py-1 rounded-xl border border-lime-500/30 font-black text-[10px] uppercase">
-          <Zap className="w-3 h-3 fill-lime-400" />
+        <div className="flex items-center space-x-1.5 bg-s2s-yellow text-s2s-ink px-3 py-1 font-display font-black text-[10px] uppercase rotate-[2.2deg] [clip-path:polygon(4%_0,100%_0,96%_100%,0_100%)]">
+          <Zap className="w-3 h-3 fill-s2s-ink" />
           <span>AUTO JUMP</span>
         </div>
       </div>

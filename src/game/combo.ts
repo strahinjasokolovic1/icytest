@@ -37,6 +37,11 @@ export function applyWallHitCombo(combo: ComboState) {
   };
 }
 
+// Repeat hit on the same wall: combo stays as is and the timer keeps running.
+export function applyRepeatWallHit(combo: ComboState) {
+  return { count: combo.count, score: 0 };
+}
+
 export function resetCombo(combo: ComboState) {
   combo.count = 0;
   combo.timer = 0;

@@ -10,7 +10,6 @@ export const CANVAS_WIDTH = 480;
 export const CANVAS_HEIGHT = 640;
 export const LIQUID_HEIGHT = 100;
 export const TILE_SIZE = 32;
-export const TILE_CORNER_RADIUS = 5;
 export const PLAYER_SIZE = 48;
 export const WALL_THICKNESS = 18;
 export const PLAY_LEFT = 28;

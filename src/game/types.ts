@@ -23,9 +23,8 @@ export interface PlayerState {
   avatar: string;
   touchingWall: boolean;
   lastWallSide: WallSide | null;
-  lastBounceSide: WallSide | null;
+  lastScoredWallSide: WallSide | null;
   wallHitCooldown: number;
-  wallPinned: boolean;
 }
 
 export interface Platform {

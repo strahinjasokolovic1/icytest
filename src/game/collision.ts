@@ -1,8 +1,8 @@
 import { CANVAS_WIDTH, GAME, WALL_THICKNESS, evaluateComboText } from './config';
 import type { GameEvent } from './events';
 import type { ComboState, InputState, PlayerState, Platform, WallSide, WorldView } from './types';
-import { applyWallHitCombo } from './combo';
-import { analogInput, axisAwayFromWall, axisIntoWall } from './player';
+import { applyRepeatWallHit, applyWallHitCombo } from './combo';
+import { analogInput } from './player';
 
 function intervalsOverlap(aX: number, aW: number, bX: number, bW: number) {
   return aX + aW > bX && aX < bX + bW;
@@ -27,7 +27,6 @@ export function resolveWallCollision(
   player.wallHitCooldown = Math.max(0, player.wallHitCooldown - dt);
 
   const { left, right } = wallBounds(view);
-  const axis = analogInput(input);
   const crossedLeft = player.vx < 0 && player.prevX >= left && player.x <= left;
   const crossedRight = player.vx > 0 && player.prevX <= right && player.x >= right;
   const pastLeft = player.x < left;
@@ -47,18 +46,6 @@ export function resolveWallCollision(
   const side: WallSide = hitLeft ? 'left' : 'right';
   const incoming = Math.abs(player.vx);
   player.x = hitLeft ? left : right;
-
-  if (player.wallPinned && axisIntoWall(side, axis)) {
-    player.touchingWall = true;
-    player.lastWallSide = side;
-    player.vx = 0;
-    player.vy = 0;
-    return 0;
-  }
-
-  if (player.wallPinned && axisAwayFromWall(side, axis)) {
-    player.wallPinned = false;
-  }
 
   const movingIntoWall = (hitLeft && player.vx < 0) || (hitRight && player.vx > 0);
   const validHit =
@@ -80,18 +67,15 @@ export function resolveWallCollision(
     return 0;
   }
 
-  if (player.lastBounceSide === side && axisIntoWall(side, axis)) {
-    player.wallPinned = true;
-    player.touchingWall = true;
-    player.lastWallSide = side;
-    player.vx = 0;
-    player.vy = 0;
-    return 0;
-  }
+  const repeatHit = player.lastScoredWallSide === side;
 
   const bounceDir = hitLeft ? 1 : -1;
-  const transferred = Math.max(GAME.WALL.bounceVelocity, incoming * GAME.WALL.bounceMultiplier);
-  player.vx = bounceDir * transferred + bounceDir * GAME.WALL.control;
+  if (repeatHit) {
+    player.vx = bounceDir * GAME.WALL.bounceVelocity;
+  } else {
+    const transferred = Math.max(GAME.WALL.bounceVelocity, incoming * GAME.WALL.bounceMultiplier);
+    player.vx = bounceDir * transferred + bounceDir * GAME.WALL.control;
+  }
   const cap = player.isRocketFlying
     ? Math.max(GAME.ROCKET.maxSpeed, GAME.PLAYER.speedCap)
     : GAME.PLAYER.speedCap;
@@ -102,12 +86,11 @@ export function resolveWallCollision(
   player.facingRight = bounceDir > 0;
   player.touchingWall = true;
   player.lastWallSide = side;
-  player.lastBounceSide = side;
-  player.wallPinned = false;
+  player.lastScoredWallSide = side;
   player.wallHitCooldown = GAME.WALL.hitCooldown;
 
-  const { score, count } = applyWallHitCombo(combo);
-  const label = evaluateComboText(count);
+  const { score, count } = repeatHit ? applyRepeatWallHit(combo) : applyWallHitCombo(combo);
+  const label = repeatHit ? '' : evaluateComboText(count);
   events.push({
     type: 'wallHit',
     side,
@@ -116,8 +99,9 @@ export function resolveWallCollision(
     comboCount: count,
     scoreAdded: score,
     label,
+    scored: !repeatHit,
   });
-  events.push({ type: 'comboIncrease', comboCount: count });
+  if (!repeatHit) events.push({ type: 'comboIncrease', comboCount: count });
   return score;
 }
 
@@ -146,8 +130,6 @@ export function resolvePlatformLandings(
     player.rotation = 0;
     player.glowTier = 0;
     player.touchingWall = false;
-    player.wallPinned = false;
-    player.lastBounceSide = null;
 
     const floorsJumped = Math.max(0, plat.floor - player.startJumpFloor);
     events.push({ type: 'landing', platform: plat, floorsJumped });

@@ -12,7 +12,7 @@ const DEV_GUEST: User = {
   id: 'dev-guest',
   userCode: 'DEV-PLAY',
   username: 'Dev',
-  avatar: 'guarana-original',
+  avatar: 'default',
   highScore: 0,
   maxFloor: 0,
   maxCombo: 0,
@@ -150,10 +150,10 @@ export default function App() {
 
   if (!hasSupabaseConfig()) {
     return (
-      <div className="min-h-screen bg-[#070709] flex items-center justify-center p-6 text-center text-white">
+      <div className="min-h-screen bg-s2s-blue flex items-center justify-center p-6 text-center text-white font-body">
         <div className="max-w-md space-y-3">
-          <p className="text-lime-400 font-black uppercase tracking-wider">Nedostaje konfiguracija</p>
-          <p className="text-sm text-zinc-400">
+          <p className="text-s2s-yellow font-display font-black uppercase tracking-wider text-2xl s2s-tilt-a [-webkit-text-stroke:2px_#000] [paint-order:stroke_fill]">Nedostaje konfiguracija</p>
+          <p className="text-sm text-white/90 font-bold">
             Konfiguracija za ovaj deploy nije učitana. Proveri environment variables na hostingu i uradi novi deploy.
           </p>
         </div>
@@ -163,10 +163,10 @@ export default function App() {
 
   if (loadingUser) {
     return (
-      <div className="min-h-screen bg-black flex items-center justify-center text-lime-400 font-mono text-sm">
+      <div className="min-h-screen bg-s2s-blue flex items-center justify-center text-white font-display text-sm">
         <div className="flex flex-col items-center space-y-3">
-          <div className="w-10 h-10 border-4 border-lime-500 border-t-transparent rounded-full animate-spin" />
-          <span className="font-bold tracking-wider">Učitavanje...</span>
+          <img src={`${import.meta.env.BASE_URL}decor/lightning-02.svg`} alt="" className="w-14 h-auto animate-pulse" />
+          <span className="font-black uppercase tracking-wider">Učitavanje...</span>
         </div>
       </div>
     );
@@ -179,17 +179,20 @@ export default function App() {
 
   return (
     <div
-      className={`min-h-screen bg-[#070709] text-white font-sans antialiased selection:bg-lime-500 selection:text-black ${
+      className={`min-h-screen bg-s2s-blue text-white font-body antialiased selection:bg-s2s-yellow selection:text-black ${
         isGameActive ? 'flex flex-col overflow-hidden h-dvh p-0' : 'pb-10'
       }`}
     >
       {/* Header (Hidden while in dedicated game mode) */}
       {!isGameActive && (
-        <header className="border-b-2 border-lime-500/40 bg-zinc-950/95 backdrop-blur-md sticky top-0 z-30">
-          <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
-            <img src={`${import.meta.env.BASE_URL}branding/fonis.png`} alt="FONIS" className="h-8 sm:h-10 w-auto object-contain" />
-            <img src={`${import.meta.env.BASE_URL}branding/s2s.png`} alt="S2S" className="h-10 sm:h-12 w-auto object-contain" />
+        <header className="bg-s2s-blue sticky top-0 z-30">
+          <div className="border-b-[3px] border-s2s-ink">
+            <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+              <img src={`${import.meta.env.BASE_URL}branding/fonis.svg`} alt="FONIS" className="h-8 sm:h-10 w-auto object-contain" />
+              <img src={`${import.meta.env.BASE_URL}branding/s2s.svg`} alt="S2S" className="h-10 sm:h-12 w-auto object-contain" />
+            </div>
           </div>
+          <div className="s2s-zigzag-bottom" aria-hidden />
         </header>
       )}
 
