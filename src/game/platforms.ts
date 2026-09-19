@@ -22,8 +22,11 @@ function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
 }
 
+// Platforms shrink at this fraction of the normal difficulty rate.
+const PLATFORM_SHRINK_RATE = 0.25;
+
 function platformWidthForFloor(floor: number) {
-  const d = difficulty01(floor);
+  const d = difficulty01(floor * PLATFORM_SHRINK_RATE);
   const maxW = GAME.PLATFORM.maxWidth;
   const minW = lerp(GAME.PLATFORM.minWidth, GAME.PLATFORM.lateMinWidth, d);
   const tiles = Math.max(2, Math.round(lerp(maxW, minW, d) / TILE_SIZE));
