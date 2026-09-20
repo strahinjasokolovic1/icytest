@@ -8,6 +8,7 @@ import { useFitViewport } from './lib/useFitViewport';
 import { GameOverModal } from './components/GameOverModal';
 import { User } from './types';
 import { fetchLeaderboard, fetchUserByCode } from './lib/gameClient';
+import { flushPendingScores } from './lib/pendingScore';
 import { hasSupabaseConfig } from './lib/supabaseClient';
 
 const DEV_GUEST: User = {
@@ -96,7 +97,8 @@ export default function App() {
     const savedCode = localStorage.getItem('icy_tower_user_code');
     // Ignore leftover codes from the old local/Firebase demo (GUA-...).
     if (savedCode && !savedCode.toUpperCase().startsWith('GUA-')) {
-      fetchUserData(savedCode);
+      // Resend runs that could not be delivered earlier, then load the fresh profile.
+      void flushPendingScores().finally(() => fetchUserData(savedCode));
     } else {
       localStorage.removeItem('icy_tower_user_code');
       setLoadingUser(false);
@@ -145,10 +147,15 @@ export default function App() {
     }
   };
 
-  const handleScoreSubmitted = (updatedUser: User) => {
-    setUser(updatedUser);
-    fetchGlobalTop();
-  };
+  // Must keep a stable identity: GameOverModal depends on it, and a new one per render
+  // would resend the score after every setUser.
+  const handleScoreSubmitted = useCallback(
+    (updatedUser: User) => {
+      setUser(updatedUser);
+      fetchGlobalTop();
+    },
+    [fetchGlobalTop]
+  );
 
   const fit = useFitViewport();
   const shell = (node: React.ReactNode) => <Viewport fit={fit}>{node}</Viewport>;

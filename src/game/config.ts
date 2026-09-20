@@ -30,9 +30,10 @@ export const GAME = {
     friction: 0.72 * 3600,
     airFriction: 0.18 * 3600,
     gravity: 0.5 * 3600,
-    jumpVelocity: -10 * 60,
+    jumpVelocity: -12.3 * 60,
     jumpBoostK: 0.5,
     jumpSuperK: 0.05 / 60,
+    jumpBufferTime: 0.12,
     size: PLAYER_SIZE,
   },
   WALL: {
@@ -57,7 +58,11 @@ export const GAME = {
     generationDistance: 28,
     cleanupDistance: 80,
     crumbleDuration: 36,
+    // The starting ground crumbles this many seconds into a run so a player cannot
+    // farm wall-bounce combo on it forever (the server bounds combo by floor climbed).
+    groundLifetime: 15,
     normalMaxLands: 3,
+    vanishDelay: 0.3,
   },
   CAMERA: {
     followThreshold: 0.42,

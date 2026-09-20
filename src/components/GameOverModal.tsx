@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { sound } from '../lib/audio';
 import { ScoreResponse, User } from '../types';
-import { submitScore as submitScoreToServer } from '../lib/gameClient';
+import { GameApiError, submitScore as submitScoreToServer } from '../lib/gameClient';
+import { queuePendingScore, removePendingScore } from '../lib/pendingScore';
 import { SkinAvatar } from './SkinAvatar';
 import { Trophy, RotateCcw, Flame, Layers, Home } from 'lucide-react';
 
@@ -28,46 +29,73 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   const [submissionResult, setSubmissionResult] = useState<ScoreResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // The modal is mounted once per finished run, so the run is sent once no matter how
+  // often the parent re-renders (or how the effect is re-invoked in StrictMode).
+  const startedRef = useRef(false);
+  const mountedRef = useRef(true);
+  const pendingIdRef = useRef<string | null>(null);
+  const onScoreSubmittedRef = useRef(onScoreSubmitted);
+  onScoreSubmittedRef.current = onScoreSubmitted;
+
+  const sendRun = useCallback(async () => {
+    if (!user) {
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const data = await submitScoreToServer(user.userCode, score, maxFloor, maxCombo);
+      if (!data.success) throw new Error('Server nije potvrdio rezultat.');
+
+      if (pendingIdRef.current) {
+        removePendingScore(pendingIdRef.current);
+        pendingIdRef.current = null;
+      }
+      // Runs even if the player already left the modal, so the profile still updates.
+      onScoreSubmittedRef.current(data.user);
+
+      if (!mountedRef.current) return;
+      setSubmissionResult(data);
+
+      if (data.isNewHighScore) {
+        sound.playHighScore();
+        confetti({
+          particleCount: 60,
+          spread: 75,
+          origin: { y: 0.6 },
+          colors: ['#FFD720', '#2062D4', '#134595', '#FFFFFF', '#000000'],
+          shapes: ['square'],
+        });
+      }
+    } catch (err) {
+      console.error('Error submitting score:', err);
+      const retryable = err instanceof GameApiError && err.retryable;
+      if (retryable && !pendingIdRef.current) {
+        // Keep the run on this device; it is resent on the next app start.
+        pendingIdRef.current = queuePendingScore({
+          userCode: user.userCode,
+          score,
+          maxFloor,
+          maxCombo,
+        });
+      }
+    } finally {
+      if (mountedRef.current) setLoading(false);
+    }
+  }, [user, score, maxFloor, maxCombo]);
+
   useEffect(() => {
-    let isMounted = true;
-
-    const sendRun = async () => {
-      if (!user) {
-        setLoading(false);
-        return;
-      }
-
-      try {
-        const data = await submitScoreToServer(user.userCode, score, maxFloor, maxCombo);
-
-        if (isMounted && data.success) {
-          setSubmissionResult(data);
-          onScoreSubmitted(data.user);
-
-          if (data.isNewHighScore) {
-            sound.playHighScore();
-            confetti({
-              particleCount: 60,
-              spread: 75,
-              origin: { y: 0.6 },
-              colors: ['#FFD720', '#2062D4', '#134595', '#FFFFFF', '#000000'],
-              shapes: ['square'],
-            });
-          }
-        }
-      } catch (err) {
-        console.error('Error submitting score:', err);
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    };
-
-    sendRun();
-
+    mountedRef.current = true;
+    if (!startedRef.current) {
+      startedRef.current = true;
+      void sendRun();
+    }
     return () => {
-      isMounted = false;
+      mountedRef.current = false;
     };
-  }, [score, maxFloor, maxCombo, user, onScoreSubmitted]);
+  }, [sendRun]);
 
   const isNewRecord = submissionResult?.isNewHighScore;
 
@@ -118,7 +146,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
                   <span className="text-[10px] text-s2s-blue font-display font-black uppercase flex items-center justify-center gap-1">
                     <Layers className="w-3 h-3" strokeWidth={3} /> SPRAT
                   </span>
-                  <span className="text-lg font-display font-black mt-0.5 block">L{maxFloor}</span>
+                  <span className="text-lg font-display font-black mt-0.5 block">{maxFloor}</span>
                 </div>
               </div>
 

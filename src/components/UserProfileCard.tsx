@@ -4,6 +4,8 @@ import { SKINS, Skin, getSkin } from '../lib/skins';
 import { updateProfile } from '../lib/gameClient';
 import { SkinAvatar } from './SkinAvatar';
 import { Brand } from './Brand';
+import { getIsDesktopPlayfield } from '../lib/device';
+import { useAutoJump } from '../lib/prefs';
 import {
   Copy,
   Check,
@@ -17,6 +19,7 @@ import {
   Save,
   Loader2,
   Play,
+  Zap,
 } from 'lucide-react';
 
 interface UserProfileCardProps {
@@ -42,6 +45,8 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
   );
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [autoJump, setAutoJump] = useAutoJump();
+  const showAutoJump = getIsDesktopPlayfield();
 
   const copyCode = () => {
     navigator.clipboard.writeText(user.userCode);
@@ -139,26 +144,42 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
             {copied ? <Check className="w-3 h-3 text-s2s-yellow" strokeWidth={3} /> : <Copy className="w-3 h-3" strokeWidth={3} />}
           </button>
 
-          <div className="mt-3 grid grid-cols-2 gap-3 w-full max-w-[16rem]">
+          <div className="flex-1 min-h-0 w-full flex items-center justify-center py-3">
+          <div className="grid grid-cols-2 gap-3 lg:gap-6 w-full max-w-[16rem] lg:max-w-md">
             <div className="s2s-plate s2s-plate--y s2s-tilt-a">
-              <div className="s2s-plate-in px-2 py-1.5 text-center">
-                <span className="text-[10px] text-s2s-blue uppercase font-display font-black flex items-center justify-center gap-1">
-                  <Award className="w-3 h-3" strokeWidth={3} /> REKORD
+              <div className="s2s-plate-in px-2 py-1.5 lg:px-4 lg:py-4 text-center">
+                <span className="text-[10px] lg:text-sm text-s2s-blue uppercase font-display font-black flex items-center justify-center gap-1">
+                  <Award className="w-3 h-3 lg:w-4 lg:h-4" strokeWidth={3} /> REKORD
                 </span>
-                <span className="text-base font-display font-black block leading-tight">{user.highScore.toLocaleString()}</span>
+                <span className="text-base lg:text-4xl font-display font-black block leading-tight">{user.highScore.toLocaleString()}</span>
               </div>
             </div>
             <div className="s2s-plate s2s-plate--y s2s-tilt-b">
-              <div className="s2s-plate-in px-2 py-1.5 text-center">
-                <span className="text-[10px] text-s2s-blue uppercase font-display font-black flex items-center justify-center gap-1">
-                  <Layers className="w-3 h-3" strokeWidth={3} /> SPRAT
+              <div className="s2s-plate-in px-2 py-1.5 lg:px-4 lg:py-4 text-center">
+                <span className="text-[10px] lg:text-sm text-s2s-blue uppercase font-display font-black flex items-center justify-center gap-1">
+                  <Layers className="w-3 h-3 lg:w-4 lg:h-4" strokeWidth={3} /> SPRAT
                 </span>
-                <span className="text-base font-display font-black block leading-tight">L{user.maxFloor}</span>
+                <span className="text-base lg:text-4xl font-display font-black block leading-tight">{user.maxFloor}</span>
               </div>
             </div>
           </div>
+          </div>
 
-          <div className="mt-auto pt-3 w-full max-w-sm space-y-2">
+          <div className="pt-3 w-full max-w-sm space-y-2">
+            {showAutoJump && (
+              <button
+                type="button"
+                onClick={() => setAutoJump(!autoJump)}
+                aria-pressed={autoJump}
+                title={autoJump ? 'Isključi auto jump' : 'Uključi auto jump'}
+                className={`w-full p-2 text-s2s-ink border-[3px] border-s2s-ink shadow-[3px_3px_0_var(--color-s2s-blue-dark)] transition-colors active:translate-x-[2px] active:translate-y-[2px] active:shadow-none flex items-center justify-center space-x-1.5 text-xs font-display font-black uppercase s2s-focus ${
+                  autoJump ? 'bg-s2s-yellow' : 'bg-white'
+                }`}
+              >
+                <Zap className={`w-4 h-4 ${autoJump ? 'fill-s2s-ink' : ''}`} strokeWidth={3} />
+                <span>AUTO JUMP: {autoJump ? 'UKLJUČEN' : 'ISKLJUČEN'}</span>
+              </button>
+            )}
             <button
               onClick={onPlay}
               aria-label="Započni igru"

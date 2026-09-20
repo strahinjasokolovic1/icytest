@@ -81,6 +81,9 @@ export class GameWorld {
   lastLandTime = 0;
   nextFloor = 1;
   private avatar: string;
+  private restingPlat: Platform | null = null;
+  private jumpBuffer = 0;
+  private prevJumpHeld = false;
   private queue = createEventQueue();
 
   constructor(avatar = 'default') {
@@ -104,6 +107,9 @@ export class GameWorld {
     this.timeElapsed = 0;
     this.lastLandedFloor = 0;
     this.lastLandTime = 0;
+    this.restingPlat = null;
+    this.jumpBuffer = 0;
+    this.prevJumpHeld = false;
     this.queue.drain();
   }
 
@@ -115,6 +121,10 @@ export class GameWorld {
   step(input: InputState, dt: number, view: WorldView): GameEvent[] {
     this.queue.drain();
     this.timeElapsed += dt;
+
+    if (input.jump && !this.prevJumpHeld) this.jumpBuffer = GAME.PLAYER.jumpBufferTime;
+    this.prevJumpHeld = input.jump;
+    this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
 
     if (this.rocketFlightTimer > 0) {
       this.rocketFlightTimer = Math.max(0, this.rocketFlightTimer - dt);
@@ -138,13 +148,39 @@ export class GameWorld {
     const landed = resolvePlatformLandings(
       this.player,
       this.platforms,
-      this.rocketFlightTimer,
-      this.queue.events
+      this.rocketFlightTimer
     );
     if (landed) {
-      this.handleLanding(landed);
-    } else if (this.player.isGrounded && this.rocketFlightTimer <= 0) {
-      this.autoJump(true);
+      const isNewLanding = this.restingPlat !== landed;
+      this.restingPlat = landed;
+      const launched = isNewLanding ? this.handleLanding(landed) : false;
+      if (!launched) {
+        if (input.autoJump) {
+          this.triggerJump(landed.type !== 'vanishing');
+        } else if (this.jumpBuffer > 0) {
+          this.jumpBuffer = 0;
+          this.triggerJump(landed.type !== 'vanishing');
+        }
+      }
+      if (landed.type === 'vanishing' && !landed.isCracked) {
+        if (!this.player.isGrounded) {
+          this.vanishPlatform(landed);
+        } else {
+          landed.vanishTimer = (landed.vanishTimer ?? GAME.PLATFORM.vanishDelay) - dt;
+          if (landed.vanishTimer <= 0) this.vanishPlatform(landed);
+        }
+      }
+    } else {
+      this.restingPlat = null;
+    }
+
+    if (this.timeElapsed >= GAME.PLATFORM.groundLifetime) {
+      const ground = this.platforms.find((p) => p.floor === 0);
+      if (ground && !ground.isCrumbling) {
+        this.queue.push({ type: 'platformBreak' });
+        ground.isCrumbling = true;
+        ground.crumbleTimer = GAME.PLATFORM.crumbleDuration;
+      }
     }
 
     if (tickCombo(this.combo, dt)) {
@@ -154,19 +190,31 @@ export class GameWorld {
     this.syncComboGauge();
 
     this.nextFloor = ensurePlatformsAhead(this.platforms, this.player, this.nextFloor);
+    this.cameraY = updateCamera(this.cameraY, this.player, view.height);
+
+    const liquidTopWorld = this.cameraY + view.height - LIQUID_HEIGHT;
+    let deathQueued = false;
     this.platforms = recyclePlatforms(
       this.platforms,
       this.cameraY,
       view.height,
+      liquidTopWorld,
       (plat) => {
         this.queue.push({ type: 'crumble', x: plat.x + plat.width / 2, y: plat.y });
+      },
+      (plat) => {
+        if (
+          this.player.isGrounded &&
+          this.player.x + this.player.width > plat.x &&
+          this.player.x < plat.x + plat.width &&
+          Math.abs(this.player.y + this.player.height - plat.y) < 4
+        ) {
+          deathQueued = true;
+        }
       }
     );
 
-    this.cameraY = updateCamera(this.cameraY, this.player, view.height);
-
-    const liquidTopWorld = this.cameraY + view.height - LIQUID_HEIGHT;
-    if (this.player.y + this.player.height * 0.45 > liquidTopWorld) {
+    if (deathQueued || this.player.y + this.player.height * 0.45 > liquidTopWorld) {
       this.queue.push({ type: 'death' });
     }
 
@@ -192,7 +240,9 @@ export class GameWorld {
     };
   }
 
-  private handleLanding(plat: Platform) {
+  private handleLanding(plat: Platform): boolean {
+    const floorsJumped = Math.max(0, plat.floor - this.player.startJumpFloor);
+    this.queue.push({ type: 'landing', platform: plat, floorsJumped });
     this.lastLandTime = this.timeElapsed;
     if (plat.floor > this.lastLandedFloor) {
       this.score += 10;
@@ -227,7 +277,7 @@ export class GameWorld {
       this.player.startJumpY = this.player.y;
       this.player.startJumpFloor = plat.floor;
       this.queue.push({ type: 'rocket', x: plat.x + plat.width / 2, y: plat.y });
-      return;
+      return true;
     }
 
     if (plat.type === 'spring') {
@@ -239,24 +289,24 @@ export class GameWorld {
       this.player.startJumpY = this.player.y;
       this.player.startJumpFloor = plat.floor;
       this.queue.push({ type: 'spring', x: this.player.x + this.player.width / 2, y: plat.y });
-      return;
+      return true;
     }
 
-    if (plat.type === 'vanishing') {
-      plat.isCracked = true;
-      this.queue.push({
-        type: 'vanish',
-        x: plat.x + plat.width / 2,
-        y: this.player.y + this.player.height,
-        width: plat.width,
-      });
-    }
-
-    this.autoJump(plat.type !== 'vanishing');
     this.player.startJumpFloor = plat.floor;
+    return false;
   }
 
-  private autoJump(withParticles: boolean) {
+  private vanishPlatform(plat: Platform) {
+    plat.isCracked = true;
+    this.queue.push({
+      type: 'vanish',
+      x: plat.x + plat.width / 2,
+      y: this.player.y + this.player.height,
+      width: plat.width,
+    });
+  }
+
+  private triggerJump(withParticles: boolean) {
     const jump = applyJump(this.player, withParticles);
     this.queue.push({
       type: 'jump',

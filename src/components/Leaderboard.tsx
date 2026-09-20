@@ -150,7 +150,7 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentUser, currentRa
                         )}
                       </div>
                       <div className="text-[10px] font-body font-bold text-s2s-blue-dark">
-                        <span>L{entry.maxFloor}</span>
+                        <span>{entry.maxFloor}</span>
                       </div>
                     </div>
                   </div>

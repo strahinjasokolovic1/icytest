@@ -36,6 +36,7 @@ export interface Platform {
   type: PlatformType;
   tiles: number;
   isCracked?: boolean;
+  vanishTimer?: number;
   pulsePhase?: number;
   landCount: number;
   isCrumbling: boolean;
@@ -54,6 +55,8 @@ export interface InputState {
   right: boolean;
   tilt: number;
   tiltEnabled: boolean;
+  jump: boolean;
+  autoJump: boolean;
 }
 
 export interface ComboGauge {

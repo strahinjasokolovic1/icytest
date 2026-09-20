@@ -51,7 +51,6 @@ export function resolveWallCollision(
   const validHit =
     movingIntoWall &&
     !player.isGrounded &&
-    !player.isRocketFlying &&
     incoming >= GAME.WALL.minHitSpeed &&
     player.wallHitCooldown <= 0 &&
     !player.touchingWall;
@@ -108,8 +107,7 @@ export function resolveWallCollision(
 export function resolvePlatformLandings(
   player: PlayerState,
   platforms: Platform[],
-  rocketTimer: number,
-  events: GameEvent[]
+  rocketTimer: number
 ): Platform | null {
   player.isGrounded = false;
   if (player.vy < 0 || rocketTimer > 0) return null;
@@ -131,8 +129,6 @@ export function resolvePlatformLandings(
     player.glowTier = 0;
     player.touchingWall = false;
 
-    const floorsJumped = Math.max(0, plat.floor - player.startJumpFloor);
-    events.push({ type: 'landing', platform: plat, floorsJumped });
     return plat;
   }
 
