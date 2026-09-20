@@ -153,7 +153,7 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
                 <span className="text-[10px] text-s2s-blue uppercase font-display font-black flex items-center justify-center gap-1">
                   <Layers className="w-3 h-3" strokeWidth={3} /> SPRAT
                 </span>
-                <span className="text-base font-display font-black block leading-tight">L{user.maxFloor}</span>
+                <span className="text-base font-display font-black block leading-tight">{user.maxFloor}</span>
               </div>
             </div>
           </div>

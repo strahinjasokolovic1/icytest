@@ -844,7 +844,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         ctx.rotate((-3 * Math.PI) / 180);
         ctx.font = `900 28px ${FONT_DISPLAY}`;
         ctx.textAlign = 'center';
-        outlinedText(`${overlayGauge.labelText} +${overlayGauge.comboCount}`.toUpperCase(), 0, 0, S2S.yellow, 5);
+        outlinedText(overlayGauge.labelText.toUpperCase(), 0, 0, S2S.yellow, 5);
         ctx.restore();
       }
 
@@ -944,7 +944,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
           <div className="s2s-plate s2s-plate--y s2s-tilt-b">
             <div className="s2s-plate-in px-3 py-1 sm:px-4 sm:py-1.5">
               <span className="text-[9px] sm:text-[10px] text-s2s-blue block font-display font-black uppercase tracking-wider">SPRAT</span>
-              <span className="text-base sm:text-xl font-display font-black tracking-tight">L{currentFloor}</span>
+              <span className="text-base sm:text-xl font-display font-black tracking-tight">{currentFloor}</span>
             </div>
           </div>
         </div>
@@ -1031,7 +1031,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
                   </div>
                   <div className="text-right">
                     <span className="text-[10px] text-s2s-blue-dark font-display font-black uppercase block">SPRAT</span>
-                    <span className="text-lg font-display font-black">L{user.maxFloor}</span>
+                    <span className="text-lg font-display font-black">{user.maxFloor}</span>
                   </div>
                 </div>
               </div>

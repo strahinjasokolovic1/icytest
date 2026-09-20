@@ -118,7 +118,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
                   <span className="text-[10px] text-s2s-blue font-display font-black uppercase flex items-center justify-center gap-1">
                     <Layers className="w-3 h-3" strokeWidth={3} /> SPRAT
                   </span>
-                  <span className="text-lg font-display font-black mt-0.5 block">L{maxFloor}</span>
+                  <span className="text-lg font-display font-black mt-0.5 block">{maxFloor}</span>
                 </div>
               </div>
 
