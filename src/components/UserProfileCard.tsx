@@ -144,26 +144,28 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
             {copied ? <Check className="w-3 h-3 text-s2s-yellow" strokeWidth={3} /> : <Copy className="w-3 h-3" strokeWidth={3} />}
           </button>
 
-          <div className="mt-3 grid grid-cols-2 gap-3 w-full max-w-[16rem]">
+          <div className="flex-1 min-h-0 w-full flex items-center justify-center py-3">
+          <div className="grid grid-cols-2 gap-3 lg:gap-6 w-full max-w-[16rem] lg:max-w-md">
             <div className="s2s-plate s2s-plate--y s2s-tilt-a">
-              <div className="s2s-plate-in px-2 py-1.5 text-center">
-                <span className="text-[10px] text-s2s-blue uppercase font-display font-black flex items-center justify-center gap-1">
-                  <Award className="w-3 h-3" strokeWidth={3} /> REKORD
+              <div className="s2s-plate-in px-2 py-1.5 lg:px-4 lg:py-4 text-center">
+                <span className="text-[10px] lg:text-sm text-s2s-blue uppercase font-display font-black flex items-center justify-center gap-1">
+                  <Award className="w-3 h-3 lg:w-4 lg:h-4" strokeWidth={3} /> REKORD
                 </span>
-                <span className="text-base font-display font-black block leading-tight">{user.highScore.toLocaleString()}</span>
+                <span className="text-base lg:text-4xl font-display font-black block leading-tight">{user.highScore.toLocaleString()}</span>
               </div>
             </div>
             <div className="s2s-plate s2s-plate--y s2s-tilt-b">
-              <div className="s2s-plate-in px-2 py-1.5 text-center">
-                <span className="text-[10px] text-s2s-blue uppercase font-display font-black flex items-center justify-center gap-1">
-                  <Layers className="w-3 h-3" strokeWidth={3} /> SPRAT
+              <div className="s2s-plate-in px-2 py-1.5 lg:px-4 lg:py-4 text-center">
+                <span className="text-[10px] lg:text-sm text-s2s-blue uppercase font-display font-black flex items-center justify-center gap-1">
+                  <Layers className="w-3 h-3 lg:w-4 lg:h-4" strokeWidth={3} /> SPRAT
                 </span>
-                <span className="text-base font-display font-black block leading-tight">{user.maxFloor}</span>
+                <span className="text-base lg:text-4xl font-display font-black block leading-tight">{user.maxFloor}</span>
               </div>
             </div>
           </div>
+          </div>
 
-          <div className="mt-auto pt-3 w-full max-w-sm space-y-2">
+          <div className="pt-3 w-full max-w-sm space-y-2">
             {showAutoJump && (
               <button
                 type="button"
