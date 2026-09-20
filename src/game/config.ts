@@ -58,6 +58,9 @@ export const GAME = {
     generationDistance: 28,
     cleanupDistance: 80,
     crumbleDuration: 36,
+    // The starting ground crumbles this many seconds into a run so a player cannot
+    // farm wall-bounce combo on it forever (the server bounds combo by floor climbed).
+    groundLifetime: 15,
     normalMaxLands: 3,
     vanishDelay: 0.3,
   },

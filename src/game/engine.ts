@@ -174,6 +174,15 @@ export class GameWorld {
       this.restingPlat = null;
     }
 
+    if (this.timeElapsed >= GAME.PLATFORM.groundLifetime) {
+      const ground = this.platforms.find((p) => p.floor === 0);
+      if (ground && !ground.isCrumbling) {
+        this.queue.push({ type: 'platformBreak' });
+        ground.isCrumbling = true;
+        ground.crumbleTimer = GAME.PLATFORM.crumbleDuration;
+      }
+    }
+
     if (tickCombo(this.combo, dt)) {
       this.queue.push({ type: 'comboReset' });
     }
