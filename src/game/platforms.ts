@@ -174,12 +174,18 @@ export function recyclePlatforms(
   platforms: Platform[],
   cameraY: number,
   viewHeight: number,
-  onCrumble: (plat: Platform) => void
+  liquidTopWorld: number,
+  onCrumble: (plat: Platform) => void,
+  onSubmerge: (plat: Platform) => void
 ) {
   const cullY = cameraY + viewHeight + GAME.PLATFORM.cleanupDistance;
   const kept: Platform[] = [];
   for (const plat of platforms) {
     if (plat.isCracked) continue;
+    if (plat.y + plat.height >= liquidTopWorld) {
+      onSubmerge(plat);
+      continue;
+    }
     if (plat.isCrumbling) {
       plat.crumbleTimer -= 1;
       if (plat.crumbleTimer <= 0) {
