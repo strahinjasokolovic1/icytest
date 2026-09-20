@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { sound } from '../lib/audio';
+import { getIsDesktopPlayfield } from '../lib/device';
+import { useAutoJump } from '../lib/prefs';
 import { User } from '../types';
 import { SkinAvatar } from './SkinAvatar';
 import { Brand } from './Brand';
@@ -28,11 +30,7 @@ export type { PlatformType };
 const TILT_DEADZONE = 0.09;
 const TILT_FULL_GAMMA = 22;
 
-export function getIsDesktopPlayfield() {
-  if (typeof window === 'undefined') return false;
-  const coarse = window.matchMedia('(pointer: coarse)').matches;
-  return !coarse && window.innerWidth >= 1024;
-}
+export { getIsDesktopPlayfield };
 
 interface IcyTowerCanvasProps {
   user: User | null;
@@ -107,6 +105,12 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   const [heldDir, setHeldDir] = useState<'left' | 'right' | null>(null);
   const [isDesktop, setIsDesktop] = useState(() => getIsDesktopPlayfield());
   const isDesktopRef = useRef(getIsDesktopPlayfield());
+  const [autoJump, setAutoJumpPref] = useAutoJump();
+  const autoJumpRef = useRef(autoJump);
+  autoJumpRef.current = autoJump;
+  const toggleAutoJump = () => setAutoJumpPref(!autoJumpRef.current);
+  const toggleAutoJumpRef = useRef(toggleAutoJump);
+  toggleAutoJumpRef.current = toggleAutoJump;
 
   // Refs for game loop state
   const gameStateRef = useRef({
@@ -363,6 +367,10 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       if (e.code === 'KeyF') {
         debugRef.current = !debugRef.current;
       }
+
+      if (e.code === 'KeyJ' && !e.repeat && isDesktopRef.current) {
+        toggleAutoJumpRef.current();
+      }
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
@@ -495,6 +503,11 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
             right: keysRef.current['ArrowRight'] || keysRef.current['KeyD'] || touchRightRef.current,
             tilt: tiltEnabledRef.current ? tiltAngleRef.current : 0,
             tiltEnabled: tiltEnabledRef.current,
+            jump:
+              !!keysRef.current['Space'] ||
+              !!keysRef.current['KeyW'] ||
+              !!keysRef.current['ArrowUp'],
+            autoJump: !isDesktopRef.current || autoJumpRef.current,
           },
           FIXED_DT,
           { width: canvasWidth, height: canvasHeight }
@@ -594,6 +607,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         ctx.save();
         if (plat.isCrumbling) {
           ctx.globalAlpha = crumblingBlink ? 0.35 : 0.9;
+        } else if (plat.vanishTimer !== undefined) {
+          ctx.globalAlpha = Math.floor(plat.vanishTimer * 30) % 2 === 0 ? 0.45 : 0.9;
         }
 
         if (!drawPlatform(ctx, plat.type, plat.x, plat.y, plat.width)) {
@@ -1093,10 +1108,30 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
       {/* Control hint bar below canvas */}
       <div className="w-full bg-s2s-blue-dark border-t-[3px] border-s2s-ink px-3 py-2 sm:p-3 flex items-center justify-center gap-2 text-xs text-white shrink-0 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-        <div className="flex items-center space-x-1.5 bg-s2s-yellow text-s2s-ink px-3 py-1 font-display font-black text-[10px] uppercase rotate-[2.2deg] [clip-path:polygon(4%_0,100%_0,96%_100%,0_100%)]">
-          <Zap className="w-3 h-3 fill-s2s-ink" />
-          <span>AUTO JUMP</span>
-        </div>
+        {isDesktop ? (
+          <>
+            <button
+              type="button"
+              onClick={toggleAutoJump}
+              aria-pressed={autoJump}
+              title={autoJump ? 'Isključi auto jump (J)' : 'Uključi auto jump (J)'}
+              className={`flex items-center space-x-1.5 px-3 py-1 font-display font-black text-[10px] uppercase rotate-[2.2deg] [clip-path:polygon(4%_0,100%_0,96%_100%,0_100%)] s2s-focus s2s-press ${
+                autoJump ? 'bg-s2s-yellow text-s2s-ink' : 'bg-white text-s2s-ink'
+              }`}
+            >
+              <Zap className={`w-3 h-3 ${autoJump ? 'fill-s2s-ink' : ''}`} />
+              <span>{autoJump ? 'AUTO JUMP' : 'AUTO JUMP: OFF'}</span>
+            </button>
+            {!autoJump && (
+              <span className="font-display font-black text-[10px] uppercase text-white">SPACE = SKOK</span>
+            )}
+          </>
+        ) : (
+          <div className="flex items-center space-x-1.5 bg-s2s-yellow text-s2s-ink px-3 py-1 font-display font-black text-[10px] uppercase rotate-[2.2deg] [clip-path:polygon(4%_0,100%_0,96%_100%,0_100%)]">
+            <Zap className="w-3 h-3 fill-s2s-ink" />
+            <span>AUTO JUMP</span>
+          </div>
+        )}
       </div>
     </div>
   );

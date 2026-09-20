@@ -33,6 +33,7 @@ export const GAME = {
     jumpVelocity: -12.3 * 60,
     jumpBoostK: 0.5,
     jumpSuperK: 0.05 / 60,
+    jumpBufferTime: 0.12,
     size: PLAYER_SIZE,
   },
   WALL: {
@@ -58,6 +59,7 @@ export const GAME = {
     cleanupDistance: 80,
     crumbleDuration: 36,
     normalMaxLands: 3,
+    vanishDelay: 0.3,
   },
   CAMERA: {
     followThreshold: 0.42,

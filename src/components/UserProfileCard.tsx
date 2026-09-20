@@ -4,6 +4,8 @@ import { SKINS, Skin, getSkin } from '../lib/skins';
 import { updateProfile } from '../lib/gameClient';
 import { SkinAvatar } from './SkinAvatar';
 import { Brand } from './Brand';
+import { getIsDesktopPlayfield } from '../lib/device';
+import { useAutoJump } from '../lib/prefs';
 import {
   Copy,
   Check,
@@ -17,6 +19,7 @@ import {
   Save,
   Loader2,
   Play,
+  Zap,
 } from 'lucide-react';
 
 interface UserProfileCardProps {
@@ -42,6 +45,8 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
   );
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [autoJump, setAutoJump] = useAutoJump();
+  const showAutoJump = getIsDesktopPlayfield();
 
   const copyCode = () => {
     navigator.clipboard.writeText(user.userCode);
@@ -159,6 +164,20 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
           </div>
 
           <div className="mt-auto pt-3 w-full max-w-sm space-y-2">
+            {showAutoJump && (
+              <button
+                type="button"
+                onClick={() => setAutoJump(!autoJump)}
+                aria-pressed={autoJump}
+                title={autoJump ? 'Isključi auto jump' : 'Uključi auto jump'}
+                className={`w-full p-2 text-s2s-ink border-[3px] border-s2s-ink shadow-[3px_3px_0_var(--color-s2s-blue-dark)] transition-colors active:translate-x-[2px] active:translate-y-[2px] active:shadow-none flex items-center justify-center space-x-1.5 text-xs font-display font-black uppercase s2s-focus ${
+                  autoJump ? 'bg-s2s-yellow' : 'bg-white'
+                }`}
+              >
+                <Zap className={`w-4 h-4 ${autoJump ? 'fill-s2s-ink' : ''}`} strokeWidth={3} />
+                <span>AUTO JUMP: {autoJump ? 'UKLJUČEN' : 'ISKLJUČEN'}</span>
+              </button>
+            )}
             <button
               onClick={onPlay}
               aria-label="Započni igru"
