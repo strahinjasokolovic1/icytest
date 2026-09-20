@@ -51,7 +51,6 @@ export function resolveWallCollision(
   const validHit =
     movingIntoWall &&
     !player.isGrounded &&
-    !player.isRocketFlying &&
     incoming >= GAME.WALL.minHitSpeed &&
     player.wallHitCooldown <= 0 &&
     !player.touchingWall;

@@ -47,7 +47,7 @@ function verticalGapForFloor(floor: number) {
 
 function pickPlatformType(floor: number): PlatformType {
   const rand = Math.random();
-  if (floor > 4 && rand < 0.038) return 'rocket';
+  if (floor > 8 && rand < 0.015) return 'rocket';
   if (floor > 3 && rand >= 0.038 && rand < 0.18) return 'spring';
   if (floor > 5 && rand >= 0.18 && rand < 0.36) return 'vanishing';
   return 'normal';
