@@ -4,6 +4,7 @@ import {
   GROUND_Y,
   PLAY_LEFT,
   PLAY_RIGHT,
+  PLAYER_SIZE,
   TILE_SIZE,
   difficulty01,
   jumpHeightForSpeed,
@@ -95,6 +96,67 @@ function clampPlayableX(x: number, width: number, prev: Platform | null, floor: 
   return x;
 }
 
+// Minimum horizontal distance between a tile and the one below it: at least the
+// player's width for the first floors (no auto-jumping up through them), and
+// just "not overlapping" after that.
+const NO_OVERLAP_FLOORS = 10;
+
+function minGapForFloor(floor: number) {
+  return floor <= NO_OVERLAP_FLOORS ? PLAYER_SIZE : 0;
+}
+
+// x is picked from the free space beside prev, leaving room for the next tile too.
+function placeWithGap(x: number, width: number, prev: Platform, floor: number) {
+  const onGround = prev.floor <= 0;
+  const gap = onGround ? 0 : minGapForFloor(floor);
+  const maxX = PLAY_RIGHT - width;
+  const nextW = platformWidthForFloor(floor + 1).width;
+  const nextGap = minGapForFloor(floor + 1);
+  const feasible: Array<[number, number]> = [
+    [PLAY_LEFT + nextW + nextGap, maxX],
+    [PLAY_LEFT, PLAY_RIGHT - width - nextW - nextGap],
+  ];
+  const sides: Array<[number, number]> = onGround
+    ? [[PLAY_LEFT, maxX]]
+    : [
+        [PLAY_LEFT, prev.x - width - gap],
+        [prev.x + prev.width + gap, maxX],
+      ];
+  // Stay within a jump's reach of prev when possible.
+  let reachLo = PLAY_LEFT;
+  let reachHi = maxX;
+  if (!onGround) {
+    const reach = reachableDx(prev, floor);
+    const prevCenter = prev.x + prev.width / 2;
+    reachLo = Math.floor(prevCenter - reach - width / 2);
+    reachHi = Math.floor(prevCenter + reach - width / 2);
+  }
+  for (const relaxed of [false, true]) {
+    const spans: Array<[number, number]> = [];
+    for (const [sLo, sHi] of sides) {
+      for (const [fLo, fHi] of relaxed ? [[PLAY_LEFT, maxX] as [number, number]] : feasible) {
+        const lo = Math.max(sLo, fLo);
+        const hi = Math.min(sHi, fHi);
+        if (lo > hi) continue;
+        const rLo = Math.max(lo, reachLo);
+        const rHi = Math.min(hi, reachHi);
+        spans.push(rLo <= rHi ? [rLo, rHi] : [lo, hi]);
+      }
+    }
+    if (spans.length === 0) continue;
+    // Any spot in the free space is fine (0px gap or more), so pick one at random.
+    const total = spans.reduce((sum, [lo, hi]) => sum + (hi - lo + 1), 0);
+    let pick = Math.random() * total;
+    for (const [lo, hi] of spans) {
+      const len = hi - lo + 1;
+      if (pick < len) return Math.floor(lo + pick);
+      pick -= len;
+    }
+    return Math.floor(spans[spans.length - 1][1]);
+  }
+  return x;
+}
+
 export function createFloorPlatform(floor: number, prev?: Platform | null): Platform {
   const { tiles, width } = platformWidthForFloor(floor);
   const maxX = PLAY_RIGHT - width;
@@ -116,6 +178,7 @@ export function createFloorPlatform(floor: number, prev?: Platform | null): Plat
   }
 
   x = clampPlayableX(x, width, prev ?? null, floor);
+  if (prev) x = placeWithGap(x, width, prev, floor);
 
   return {
     floor,
