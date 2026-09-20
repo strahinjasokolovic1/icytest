@@ -30,7 +30,7 @@ export const GAME = {
     friction: 0.72 * 3600,
     airFriction: 0.18 * 3600,
     gravity: 0.5 * 3600,
-    jumpVelocity: -10 * 60,
+    jumpVelocity: -12.5 * 60,
     jumpBoostK: 0.5,
     jumpSuperK: 0.05 / 60,
     size: PLAYER_SIZE,
