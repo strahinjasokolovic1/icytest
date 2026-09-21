@@ -4,6 +4,8 @@ import { getIsDesktopPlayfield } from '../lib/device';
 import { useAutoJump } from '../lib/prefs';
 import { User } from '../types';
 import { SkinAvatar } from './SkinAvatar';
+import { StartButton } from './StartButton';
+import { StatPlate } from './StatPlate';
 import { Brand } from './Brand';
 import { getSkin, getSkinImage, preloadSkins } from '../lib/skins';
 import { drawPlatform, preloadPlatformSprites } from '../lib/platformSprites';
@@ -922,8 +924,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     };
   }, [onGameOver, user, globalTopScore, globalTopUser]);
 
-  const iconBtn =
-    'p-2 sm:p-2.5 bg-white text-s2s-ink border-[3px] border-s2s-ink shadow-[3px_3px_0_var(--color-s2s-blue-dark)] hover:bg-s2s-yellow transition-colors active:translate-x-[2px] active:translate-y-[2px] active:shadow-none s2s-focus flex items-center gap-1';
+  const iconBtn = 's2s-btn sm:!p-2.5 s2s-focus flex items-center gap-1';
 
   const dpadBtn =
     'pointer-events-auto s2s-plate s2s-plate--k h-[4.75rem] w-[4.75rem] select-none touch-none [--plate-bg:var(--color-s2s-yellow)]';
@@ -938,19 +939,23 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       {/* Game Header Stats Bar */}
       <div className="w-full bg-s2s-blue border-b-[3px] border-s2s-ink px-2 py-2 sm:px-4 sm:py-2.5 flex items-center justify-between gap-2 min-w-0 text-white shrink-0 pt-[max(0.5rem,env(safe-area-inset-top))]">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          <div className="s2s-plate s2s-tilt-a">
-            <div className="s2s-plate-in px-3 py-1 sm:px-4 sm:py-1.5">
-              <span className="text-[9px] sm:text-[10px] text-s2s-blue block font-display font-black uppercase tracking-wider">REZULTAT</span>
-              <span className="text-base sm:text-xl font-display font-black tracking-tight tabular-nums">{currentScore}</span>
-            </div>
-          </div>
+          <StatPlate
+            label="REZULTAT"
+            value={currentScore}
+            plateClassName="s2s-tilt-a"
+            innerClassName="px-3 py-1 sm:px-4 sm:py-1.5"
+            labelClassName="text-[9px] sm:text-[10px] text-s2s-blue"
+            valueClassName="text-base sm:text-xl tracking-tight tabular-nums"
+          />
 
-          <div className="s2s-plate s2s-plate--y s2s-tilt-b">
-            <div className="s2s-plate-in px-3 py-1 sm:px-4 sm:py-1.5">
-              <span className="text-[9px] sm:text-[10px] text-s2s-blue block font-display font-black uppercase tracking-wider">SPRAT</span>
-              <span className="text-base sm:text-xl font-display font-black tracking-tight">{currentFloor}</span>
-            </div>
-          </div>
+          <StatPlate
+            label="SPRAT"
+            value={currentFloor}
+            plateClassName="s2s-plate--y s2s-tilt-b"
+            innerClassName="px-3 py-1 sm:px-4 sm:py-1.5"
+            labelClassName="text-[9px] sm:text-[10px] text-s2s-blue"
+            valueClassName="text-base sm:text-xl tracking-tight"
+          />
         </div>
 
         {/* Game Controls */}
@@ -1041,13 +1046,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
               </div>
             )}
 
-            <button
-              onClick={startGame}
-              aria-label="Započni igru"
-              className="w-full max-w-xs s2s-focus transition-transform duration-200 hover:-translate-y-0.5 hover:rotate-[-2deg] hover:[filter:drop-shadow(4px_4px_0_#FFD720)] active:translate-y-0.5"
-            >
-              <img src={`${import.meta.env.BASE_URL}ui/start-button.svg`} alt="Započni igru" className="w-full h-auto block" draggable={false} />
-            </button>
+            <StartButton onClick={startGame} className="w-full max-w-xs" />
           </div>
         )}
 

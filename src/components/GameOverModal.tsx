@@ -5,6 +5,7 @@ import { ScoreResponse, User } from '../types';
 import { GameApiError, submitScore as submitScoreToServer } from '../lib/gameClient';
 import { queuePendingScore, removePendingScore } from '../lib/pendingScore';
 import { SkinAvatar } from './SkinAvatar';
+import { StatPlate } from './StatPlate';
 import { Trophy, RotateCcw, Flame, Layers, Home } from 'lucide-react';
 
 interface GameOverModalProps {
@@ -129,35 +130,29 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
 
           {/* Score Breakdown */}
           <div className="mb-5 space-y-3">
-            <div className="s2s-plate s2s-tilt-b">
-              <div className="s2s-plate-in py-2 [--plate-bg:var(--color-s2s-blue)] [--plate-fg:#ffffff]">
-                <span className="text-[10px] uppercase font-display font-black tracking-wider block text-s2s-yellow">
-                  REZULTAT
-                </span>
-                <span className="text-4xl font-display font-black tracking-tight block leading-none mt-0.5">
-                  {score.toLocaleString()}
-                </span>
-              </div>
-            </div>
+            <StatPlate
+              label="REZULTAT"
+              value={score.toLocaleString()}
+              plateClassName="s2s-tilt-b"
+              innerClassName="py-2 [--plate-bg:var(--color-s2s-blue)] [--plate-fg:#ffffff]"
+              labelClassName="text-[10px] text-s2s-yellow"
+              valueClassName="text-4xl tracking-tight"
+            />
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="s2s-plate s2s-plate--y s2s-tilt-a">
-                <div className="s2s-plate-in p-2.5">
-                  <span className="text-[10px] text-s2s-blue font-display font-black uppercase flex items-center justify-center gap-1">
-                    <Layers className="w-3 h-3" strokeWidth={3} /> SPRAT
-                  </span>
-                  <span className="text-lg font-display font-black mt-0.5 block">{maxFloor}</span>
-                </div>
-              </div>
+              <StatPlate
+                label="SPRAT"
+                value={maxFloor}
+                icon={<Layers className="w-3 h-3" strokeWidth={3} />}
+                plateClassName="s2s-plate--y s2s-tilt-a"
+              />
 
-              <div className="s2s-plate s2s-plate--y s2s-tilt-b">
-                <div className="s2s-plate-in p-2.5">
-                  <span className="text-[10px] text-s2s-blue font-display font-black uppercase flex items-center justify-center gap-1">
-                    <Flame className="w-3 h-3" strokeWidth={3} /> COMBO
-                  </span>
-                  <span className="text-lg font-display font-black mt-0.5 block">x{maxCombo}</span>
-                </div>
-              </div>
+              <StatPlate
+                label="COMBO"
+                value={`x${maxCombo}`}
+                icon={<Flame className="w-3 h-3" strokeWidth={3} />}
+                plateClassName="s2s-plate--y s2s-tilt-b"
+              />
             </div>
 
             {submissionResult && (

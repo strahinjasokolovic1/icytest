@@ -84,7 +84,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (isLocalDevPlay()) {
+    if (devPlay) {
       setLoadingUser(false);
       return;
     }
@@ -104,7 +104,7 @@ export default function App() {
       setLoadingUser(false);
     }
     fetchGlobalTop();
-  }, [fetchUserData, fetchGlobalTop]);
+  }, [devPlay, fetchUserData, fetchGlobalTop]);
 
   const handleAuthSuccess = (newUser: User) => {
     setUser(newUser);
@@ -118,8 +118,8 @@ export default function App() {
     setUserRank(null);
   };
 
-  // Start a fresh climb from main menu
-  const handleStartClimb = () => {
+  // Start a fresh climb, from the main menu or from the game over modal
+  const startRun = () => {
     setGameOverStats(null);
     setGameSessionKey((k) => k + 1);
     setIsGameActive(true);
@@ -128,13 +128,6 @@ export default function App() {
   // Game ended
   const handleGameOver = (score: number, maxFloor: number, maxCombo: number) => {
     setGameOverStats({ score, maxFloor, maxCombo });
-  };
-
-  // Retry from game over modal
-  const handleRetryClimb = () => {
-    setGameOverStats(null);
-    setGameSessionKey((k) => k + 1);
-    setIsGameActive(true);
   };
 
   // Return to main menu
@@ -231,7 +224,7 @@ export default function App() {
                 user={user}
                 rank={userRank}
                 onLogout={handleLogout}
-                onPlay={handleStartClimb}
+                onPlay={startRun}
                 onUserUpdated={(updatedUser) => {
                   setUser(updatedUser);
                   fetchGlobalTop();
@@ -255,7 +248,7 @@ export default function App() {
           maxFloor={gameOverStats.maxFloor}
           maxCombo={gameOverStats.maxCombo}
           user={user}
-          onRetry={handleRetryClimb}
+          onRetry={startRun}
           onGoToMenu={handleReturnToMenu}
           onScoreSubmitted={handleScoreSubmitted}
         />

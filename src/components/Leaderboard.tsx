@@ -61,7 +61,7 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentUser, currentRa
               if (onRefresh) onRefresh();
             }}
             disabled={loading}
-            className="p-2 bg-white text-s2s-ink border-[3px] border-s2s-ink shadow-[3px_3px_0_var(--color-s2s-blue-dark)] hover:bg-s2s-yellow transition-colors active:translate-x-[2px] active:translate-y-[2px] active:shadow-none s2s-focus"
+            className="s2s-btn s2s-focus"
             title="Osveži"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} strokeWidth={3} />

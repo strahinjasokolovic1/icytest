@@ -74,6 +74,58 @@
 
   .s2s-focus:focus-visible { outline: 3px solid var(--color-s2s-yellow); outline-offset: 4px; }
 
+  /* Small white square button with a black outline and a hard blue drop shadow. */
+  .s2s-btn {
+    padding: 0.5rem;
+    background: #fff;
+    color: var(--color-s2s-ink);
+    border: 3px solid var(--color-s2s-ink);
+    box-shadow: 3px 3px 0 var(--color-s2s-blue-dark);
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .s2s-btn:hover { background: var(--color-s2s-yellow); }
+  .s2s-btn:active { translate: 2px 2px; box-shadow: none; }
+
+  /* Torn-edge field label that floats over the top-left corner of .s2s-field */
+  .s2s-field-label {
+    position: absolute;
+    top: -0.75rem;
+    left: 0.75rem;
+    z-index: 10;
+    padding: 0.25rem 0.875rem;
+    background: var(--color-s2s-blue);
+    color: #fff;
+    font-family: var(--font-display);
+    font-weight: 900;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.025em;
+    rotate: -1.2deg;
+    transition: background-color 140ms ease, color 140ms ease;
+    clip-path: polygon(0 32%, 7% 6%, 32% 16%, 53% 0, 88% 14%, 100% 50%, 92% 100%, 64% 88%, 38% 100%, 10% 86%);
+  }
+  .group:focus-within .s2s-field-label {
+    background: var(--color-s2s-yellow);
+    color: var(--color-s2s-ink);
+  }
+
+  .s2s-field {
+    width: 100%;
+    background: #fff;
+    border: 3px solid var(--color-s2s-ink);
+    box-shadow: 5px 5px 0 var(--color-s2s-yellow);
+    padding: 1.25rem 1rem 0.75rem;
+    color: var(--color-s2s-ink);
+    font-family: var(--font-body);
+    transition: background-color 140ms ease, box-shadow 140ms ease;
+  }
+  .s2s-field::placeholder { color: rgba(0, 0, 0, 0.4); }
+  .s2s-field:focus {
+    outline: none;
+    background: var(--color-s2s-paper);
+    box-shadow: 5px 5px 0 var(--color-s2s-blue);
+  }
+
   .custom-scrollbar::-webkit-scrollbar { width: 8px; }
   .custom-scrollbar::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.08); border-radius: 0; }
   .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--color-s2s-blue); border-radius: 0; }
