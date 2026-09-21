@@ -1,8 +1,7 @@
 import { CANVAS_WIDTH, GAME, WALL_THICKNESS, evaluateComboText } from './config';
 import type { GameEvent } from './events';
-import type { ComboState, InputState, PlayerState, Platform, WallSide, WorldView } from './types';
+import type { ComboState, PlayerState, Platform, WallSide, WorldView } from './types';
 import { applyRepeatWallHit, applyWallHitCombo } from './combo';
-import { analogInput } from './player';
 
 function intervalsOverlap(aX: number, aW: number, bX: number, bW: number) {
   return aX + aW > bX && aX < bX + bW;
@@ -21,7 +20,6 @@ export function resolveWallCollision(
   combo: ComboState,
   view: WorldView,
   dt: number,
-  input: InputState,
   events: GameEvent[]
 ): number {
   player.wallHitCooldown = Math.max(0, player.wallHitCooldown - dt);
@@ -100,7 +98,6 @@ export function resolveWallCollision(
     label,
     scored: !repeatHit,
   });
-  if (!repeatHit) events.push({ type: 'comboIncrease', comboCount: count });
   return score;
 }
 

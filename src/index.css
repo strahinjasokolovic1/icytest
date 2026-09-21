@@ -33,26 +33,12 @@
 @layer utilities {
   .animate-fade-in { animation: fade-in 240ms cubic-bezier(0.22, 0.8, 0.22, 1) both; }
 
-  .s2s-cut { clip-path: polygon(4% 0, 100% 0, 96% 100%, 0 100%); }
-  .s2s-cut-cta { clip-path: polygon(0 0, 100% 0, calc(100% - 19px) 100%, 0 100%); }
-
-  .s2s-shadow-y { box-shadow: 4px 4px 0 var(--color-s2s-yellow); }
-  .s2s-shadow-b { box-shadow: 5px 5px 0 var(--color-s2s-blue-dark); }
-  .s2s-shadow-k { box-shadow: 4px 4px 0 var(--color-s2s-ink); }
-
   .s2s-tilt-a { rotate: -3deg; }
   .s2s-tilt-b { rotate: 2.2deg; }
   .s2s-tilt-a, .s2s-tilt-b {
     transition: rotate 200ms ease, translate 200ms ease, background-color 140ms ease, color 140ms ease;
   }
   .s2s-tilt-a:hover, .s2s-tilt-b:hover { rotate: 0deg; translate: 0 -2px; }
-
-  .s2s-zigzag-bottom {
-    height: 14px;
-    background: var(--color-s2s-blue-dark);
-    clip-path: polygon(0 0, 100% 0, 100% 40%, 96% 100%, 92% 40%, 88% 100%, 84% 40%, 80% 100%, 76% 40%, 72% 100%, 68% 40%, 64% 100%, 60% 40%, 56% 100%, 52% 40%, 48% 100%, 44% 40%, 40% 100%, 36% 40%, 32% 100%, 28% 40%, 24% 100%, 20% 40%, 16% 100%, 12% 40%, 8% 100%, 4% 40%, 0 100%);
-  }
-
 
   /* Plate: black outline + hard shadow that survive clip-path. Wrap content in .s2s-plate-in */
   .s2s-plate {

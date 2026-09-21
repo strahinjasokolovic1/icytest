@@ -22,22 +22,15 @@ import {
   GameWorld,
   estimateFloorY,
   type GameEvent,
-  type PlatformType,
 } from '../game';
 
-export type { PlatformType };
-
-const TILT_DEADZONE = 0.09;
 const TILT_FULL_GAMMA = 22;
-
-export { getIsDesktopPlayfield };
 
 interface IcyTowerCanvasProps {
   user: User | null;
   globalTopScore: number;
   globalTopUser: string;
   autoStart?: boolean;
-  onGameStart?: () => void;
   onGameOver: (score: number, maxFloor: number, maxCombo: number) => void;
   onExitToMenu?: () => void;
 }
@@ -81,7 +74,6 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   globalTopScore,
   globalTopUser,
   autoStart = false,
-  onGameStart,
   onGameOver,
   onExitToMenu,
 }) => {
@@ -218,9 +210,6 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     setIsPaused(false);
     setCurrentScore(0);
     setCurrentFloor(0);
-    if (onGameStart) {
-      onGameStart();
-    }
   };
 
   // Sound toggle
@@ -545,8 +534,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       const alt = altitude01(world.maxFloorReached);
       const reducedMotion =
         typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const wallStyle = drawBackground(ctx, canvasWidth, canvasHeight, state.cameraY, alt, time, reducedMotion);
-      drawWalls(ctx, canvasWidth, canvasHeight, WALL_THICKNESS, wallStyle.color);
+      const wallColor = drawBackground(ctx, canvasWidth, canvasHeight, state.cameraY, alt, time, reducedMotion);
+      drawWalls(ctx, canvasWidth, canvasHeight, WALL_THICKNESS, wallColor);
 
       // Save context for camera transformation
       ctx.save();

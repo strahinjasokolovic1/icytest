@@ -17,10 +17,10 @@ export const SKINS: Skin[] = [
   { id: 'petar', name: 'Petar Nikolić', tag: 'PETAR', flavor: 'Petar Nikolić edicija', src: `${base}skins/petar.svg`, width: 108, height: 121 },
 ];
 
-export const DEFAULT_SKIN_ID = 'default';
+const DEFAULT_SKIN_ID = 'default';
 
 /** Maps any stored avatar string (including legacy guarana-* / animal ids) to a valid skin id. */
-export function resolveSkinId(raw?: string | null): string {
+function resolveSkinId(raw?: string | null): string {
   return SKINS.some((s) => s.id === raw) ? (raw as string) : DEFAULT_SKIN_ID;
 }
 

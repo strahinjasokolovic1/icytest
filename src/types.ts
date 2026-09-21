@@ -21,22 +21,10 @@ export interface LeaderboardEntry {
   rank?: number;
 }
 
-export interface ScoreSubmission {
-  userCode: string;
-  score: number;
-  maxFloor: number;
-  maxCombo: number;
-}
-
 export interface ScoreResponse {
   success: boolean;
   isNewHighScore: boolean;
   user: User;
   rank: number;
-}
-
-export interface SoundSettings {
-  muted: boolean;
-  volume: number;
 }
 
