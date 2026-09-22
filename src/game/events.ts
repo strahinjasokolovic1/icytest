@@ -1,4 +1,4 @@
-import type { Platform, WallSide } from './types';
+import type { WallSide } from './types';
 
 export type GameEvent =
   | { type: 'jump'; superJump: boolean; speedAbs: number; comboCount: number; withParticles: boolean }
@@ -12,9 +12,6 @@ export type GameEvent =
       label: string;
       scored: boolean;
     }
-  | { type: 'comboIncrease'; comboCount: number }
-  | { type: 'comboReset' }
-  | { type: 'landing'; platform: Platform; floorsJumped: number }
   | { type: 'rocket'; x: number; y: number }
   | { type: 'spring'; x: number; y: number }
   | { type: 'vanish'; x: number; y: number; width: number }

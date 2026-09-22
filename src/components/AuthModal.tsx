@@ -3,6 +3,7 @@ import { User } from '../types';
 import { SKINS, Skin } from '../lib/skins';
 import { loginWithCode, updateProfile } from '../lib/gameClient';
 import { SkinAvatar } from './SkinAvatar';
+import { SkinPicker } from './SkinPicker';
 import { Brand } from './Brand';
 import { KeyRound, Shield, CheckCircle2, RefreshCw, ArrowRight, UserRound } from 'lucide-react';
 
@@ -86,10 +87,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
     }
   };
 
-  const labelCls =
-    'absolute -top-3 left-3 z-10 px-3.5 py-1 bg-s2s-blue text-white font-display font-black uppercase text-[13px] tracking-wide -rotate-[1.2deg] flex items-center space-x-1.5 transition-colors group-focus-within:bg-s2s-yellow group-focus-within:text-s2s-ink [clip-path:polygon(0_32%,7%_6%,32%_16%,53%_0,88%_14%,100%_50%,92%_100%,64%_88%,38%_100%,10%_86%)]';
-  const inputCls =
-    'w-full bg-white border-[3px] border-s2s-ink shadow-[5px_5px_0_var(--color-s2s-yellow)] px-4 pt-5 pb-3 text-s2s-ink font-body placeholder:text-black/40 focus:outline-none focus:bg-s2s-paper focus:shadow-[5px_5px_0_var(--color-s2s-blue)] transition-colors';
+  const labelCls = 's2s-field-label flex items-center space-x-1.5';
 
   return (
     <div className="h-full w-full overflow-y-auto bg-s2s-blue flex flex-col items-center justify-center p-4 selection:bg-s2s-yellow selection:text-black text-white relative overflow-x-hidden font-body">
@@ -150,7 +148,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
                 }}
                 placeholder="UNESITE KOD"
                 maxLength={20}
-                className={`${inputCls} font-display text-lg font-black tracking-widest uppercase`}
+                className="s2s-field font-display text-lg font-black tracking-widest uppercase"
                 required
               />
             </div>
@@ -169,7 +167,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
                       onChange={(e) => setUsername(e.target.value)}
                       placeholder="Unesite nadimak"
                       maxLength={20}
-                      className={`${inputCls} text-base font-bold`}
+                      className="s2s-field text-base font-bold"
                       autoFocus
                     />
                   </div>
@@ -179,30 +177,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
                   <span className="inline-block mb-3 px-3 py-1 bg-s2s-ink text-white text-xs font-display font-black uppercase tracking-wide -rotate-2">
                     IZABERI LIKA
                   </span>
-                  <div className="grid grid-cols-4 gap-2.5">
-                    {SKINS.map((avatar, i) => {
-                      const isSelected = selectedAvatar.id === avatar.id;
-                      return (
-                        <button
-                          key={avatar.id}
-                          type="button"
-                          onClick={() => setSelectedAvatar(avatar)}
-                          className={`p-2 border-[3px] border-s2s-ink flex flex-col items-center transition-all s2s-focus ${
-                            i % 2 === 0 ? '-rotate-2' : 'rotate-2'
-                          } ${
-                            isSelected
-                              ? 'bg-s2s-blue text-white shadow-[4px_4px_0_var(--color-s2s-yellow)] rotate-0'
-                              : 'bg-white text-s2s-ink shadow-[3px_3px_0_var(--color-s2s-blue-dark)] hover:bg-s2s-yellow/40'
-                          }`}
-                        >
-                          <SkinAvatar avatarId={avatar.id} size={44} />
-                          <span className="text-[9px] font-display font-black uppercase mt-1 truncate w-full text-center">
-                            <Brand>{avatar.tag}</Brand>
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <SkinPicker
+                    selectedId={selectedAvatar.id}
+                    onSelect={setSelectedAvatar}
+                    size={44}
+                    gridClassName="grid grid-cols-4 gap-2.5"
+                  />
                 </div>
               </div>
             )}

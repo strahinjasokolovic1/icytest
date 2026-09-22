@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
 import { User } from '../types';
-import { SKINS, Skin, getSkin } from '../lib/skins';
+import { Skin, getSkin } from '../lib/skins';
 import { updateProfile } from '../lib/gameClient';
 import { SkinAvatar } from './SkinAvatar';
+import { SkinPicker } from './SkinPicker';
+import { StartButton } from './StartButton';
+import { StatPlate } from './StatPlate';
 import { Brand } from './Brand';
 import { getIsDesktopPlayfield } from '../lib/device';
 import { useAutoJump } from '../lib/prefs';
@@ -87,11 +90,7 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
     }
   };
 
-  const currentAvatarInfo =
-    getSkin(user.avatar);
-
-  const labelCls =
-    'absolute -top-3 left-3 z-10 px-3.5 py-1 bg-s2s-blue text-white font-display font-black uppercase text-[13px] tracking-wide -rotate-[1.2deg] transition-colors group-focus-within:bg-s2s-yellow group-focus-within:text-s2s-ink [clip-path:polygon(0_32%,7%_6%,32%_16%,53%_0,88%_14%,100%_50%,92%_100%,64%_88%,38%_100%,10%_86%)]';
+  const currentAvatarInfo = getSkin(user.avatar);
 
   return (
     <>
@@ -146,22 +145,24 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
 
           <div className="flex-1 min-h-0 w-full flex items-center justify-center py-3">
           <div className="grid grid-cols-2 gap-3 lg:gap-6 w-full max-w-[16rem] lg:max-w-md">
-            <div className="s2s-plate s2s-plate--y s2s-tilt-a">
-              <div className="s2s-plate-in px-2 py-1.5 lg:px-4 lg:py-4 text-center">
-                <span className="text-[10px] lg:text-sm text-s2s-blue uppercase font-display font-black flex items-center justify-center gap-1">
-                  <Award className="w-3 h-3 lg:w-4 lg:h-4" strokeWidth={3} /> REKORD
-                </span>
-                <span className="text-base lg:text-4xl font-display font-black block leading-tight">{user.highScore.toLocaleString()}</span>
-              </div>
-            </div>
-            <div className="s2s-plate s2s-plate--y s2s-tilt-b">
-              <div className="s2s-plate-in px-2 py-1.5 lg:px-4 lg:py-4 text-center">
-                <span className="text-[10px] lg:text-sm text-s2s-blue uppercase font-display font-black flex items-center justify-center gap-1">
-                  <Layers className="w-3 h-3 lg:w-4 lg:h-4" strokeWidth={3} /> SPRAT
-                </span>
-                <span className="text-base lg:text-4xl font-display font-black block leading-tight">{user.maxFloor}</span>
-              </div>
-            </div>
+            <StatPlate
+              label="REKORD"
+              value={user.highScore.toLocaleString()}
+              icon={<Award className="w-3 h-3 lg:w-4 lg:h-4" strokeWidth={3} />}
+              plateClassName="s2s-plate--y s2s-tilt-a"
+              innerClassName="px-2 py-1.5 lg:px-4 lg:py-4 text-center"
+              labelClassName="text-[10px] lg:text-sm text-s2s-blue"
+              valueClassName="text-base lg:text-4xl"
+            />
+            <StatPlate
+              label="SPRAT"
+              value={user.maxFloor}
+              icon={<Layers className="w-3 h-3 lg:w-4 lg:h-4" strokeWidth={3} />}
+              plateClassName="s2s-plate--y s2s-tilt-b"
+              innerClassName="px-2 py-1.5 lg:px-4 lg:py-4 text-center"
+              labelClassName="text-[10px] lg:text-sm text-s2s-blue"
+              valueClassName="text-base lg:text-4xl"
+            />
           </div>
           </div>
 
@@ -172,29 +173,18 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
                 onClick={() => setAutoJump(!autoJump)}
                 aria-pressed={autoJump}
                 title={autoJump ? 'Isključi auto jump' : 'Uključi auto jump'}
-                className={`w-full p-2 text-s2s-ink border-[3px] border-s2s-ink shadow-[3px_3px_0_var(--color-s2s-blue-dark)] transition-colors active:translate-x-[2px] active:translate-y-[2px] active:shadow-none flex items-center justify-center space-x-1.5 text-xs font-display font-black uppercase s2s-focus ${
-                  autoJump ? 'bg-s2s-yellow' : 'bg-white'
+                className={`s2s-btn w-full flex items-center justify-center space-x-1.5 text-xs font-display font-black uppercase s2s-focus ${
+                  autoJump ? '!bg-s2s-yellow' : ''
                 }`}
               >
                 <Zap className={`w-4 h-4 ${autoJump ? 'fill-s2s-ink' : ''}`} strokeWidth={3} />
                 <span>AUTO JUMP: {autoJump ? 'UKLJUČEN' : 'ISKLJUČEN'}</span>
               </button>
             )}
-            <button
-              onClick={onPlay}
-              aria-label="Započni igru"
-              className="w-full s2s-focus transition-transform duration-200 hover:-translate-y-0.5 hover:rotate-[-2deg] hover:[filter:drop-shadow(4px_4px_0_#FFD720)] active:translate-y-0.5"
-            >
-              <img
-                src={`${import.meta.env.BASE_URL}ui/start-button.svg`}
-                alt="Započni igru"
-                className="w-full h-auto block"
-                draggable={false}
-              />
-            </button>
+            <StartButton onClick={onPlay} />
             <button
               onClick={onLogout}
-              className="w-full p-2 bg-white text-s2s-ink border-[3px] border-s2s-ink shadow-[3px_3px_0_var(--color-s2s-blue-dark)] hover:bg-s2s-blue hover:text-white transition-colors active:translate-x-[2px] active:translate-y-[2px] active:shadow-none flex items-center justify-center space-x-1.5 text-xs font-display font-black uppercase s2s-focus"
+              className="s2s-btn w-full hover:!bg-s2s-blue hover:!text-white flex items-center justify-center space-x-1.5 text-xs font-display font-black uppercase s2s-focus"
               title="Odjavi se"
             >
               <LogOut className="w-4 h-4" strokeWidth={3} />
@@ -221,7 +211,7 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
                 </div>
                 <button
                   onClick={() => setIsEditing(false)}
-                  className="p-1.5 bg-white text-s2s-ink border-[3px] border-s2s-ink shadow-[3px_3px_0_var(--color-s2s-blue-dark)] hover:bg-s2s-yellow transition-colors active:translate-x-[2px] active:translate-y-[2px] active:shadow-none s2s-focus"
+                  className="s2s-btn !p-1.5 s2s-focus"
                   aria-label="Zatvori"
                 >
                   <X className="w-4 h-4" strokeWidth={3} />
@@ -238,14 +228,14 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
                 {/* Username Input */}
                 <div>
                   <div className="group relative">
-                    <label className={labelCls}>NADIMAK</label>
+                    <label className="s2s-field-label">NADIMAK</label>
                     <input
                       type="text"
                       value={newUsername}
                       onChange={(e) => setNewUsername(e.target.value)}
                       maxLength={20}
                       placeholder="Unesite novo ime..."
-                      className="w-full bg-white border-[3px] border-s2s-ink shadow-[5px_5px_0_var(--color-s2s-yellow)] px-4 pt-5 pb-3 text-s2s-ink text-base font-body font-bold placeholder:text-black/40 focus:outline-none focus:bg-s2s-paper focus:shadow-[5px_5px_0_var(--color-s2s-blue)] transition-colors"
+                      className="s2s-field text-base font-bold"
                       required
                     />
                   </div>
@@ -256,30 +246,14 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
                   <span className="inline-block mb-3 px-3 py-1 bg-s2s-ink text-white text-xs font-display font-black uppercase tracking-wide -rotate-2">
                     IZABERI LIKA
                   </span>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-h-[240px] overflow-y-auto p-1 custom-scrollbar">
-                    {SKINS.map((avatar, i) => {
-                      const isSelected = selectedAvatar.id === avatar.id;
-                      return (
-                        <button
-                          key={avatar.id}
-                          type="button"
-                          onClick={() => setSelectedAvatar(avatar)}
-                          className={`p-2 border-[3px] border-s2s-ink flex flex-col items-center transition-all s2s-focus ${
-                            i % 2 === 0 ? '-rotate-2' : 'rotate-2'
-                          } ${
-                            isSelected
-                              ? 'bg-s2s-blue text-white shadow-[4px_4px_0_var(--color-s2s-yellow)] rotate-0'
-                              : 'bg-white text-s2s-ink shadow-[3px_3px_0_var(--color-s2s-blue-dark)] hover:bg-s2s-yellow/40'
-                          }`}
-                        >
-                          <SkinAvatar avatarId={avatar.id} size={52} />
-                          <span className="text-[10px] font-display font-black uppercase mt-1 truncate w-full text-center">
-                            <Brand>{avatar.tag}</Brand>
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <SkinPicker
+                    selectedId={selectedAvatar.id}
+                    onSelect={setSelectedAvatar}
+                    size={52}
+                    gridClassName="grid grid-cols-2 sm:grid-cols-4 gap-3"
+                    className="max-h-[240px] overflow-y-auto p-1 custom-scrollbar"
+                    labelClassName="text-[10px]"
+                  />
                 </div>
 
                 {/* Action Buttons */}

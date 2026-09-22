@@ -1,7 +1,7 @@
 import { S2S, lerpColor } from '../theme';
 
 /** Floors at which the tower background reaches full black: +20% darker every 20 floors. */
-export const DARK_FLOOR = 100;
+const DARK_FLOOR = 100;
 
 const base = import.meta.env.BASE_URL;
 
@@ -43,9 +43,7 @@ function mulberry32(seed: number) {
   };
 }
 
-const STAR_SRC = [`${base}decor/star.svg`];
-
-let starImgs: HTMLImageElement[] = [];
+let starImg: HTMLImageElement | null = null;
 let paperImg: HTMLImageElement | null = null;
 let decos: Deco[] = [];
 
@@ -87,7 +85,7 @@ export function initBackground(): void {
     img.src = src;
     return img;
   };
-  starImgs = STAR_SRC.map(load);
+  starImg = load(`${base}decor/star.svg`);
   paperImg = load(`${base}decor/paper-texture.webp`);
 
   const rnd = mulberry32(2026);
@@ -109,8 +107,6 @@ export function altitude01(maxFloor: number): number {
   return Math.max(0, Math.min(1, maxFloor / DARK_FLOOR));
 }
 
-export type WallStyle = { color: string };
-
 export function drawBackground(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -119,7 +115,7 @@ export function drawBackground(
   alt: number,
   time: number,
   reducedMotion: boolean
-): WallStyle {
+): string {
   const c = sample(alt);
   const grad = ctx.createLinearGradient(0, 0, 0, h);
   grad.addColorStop(0, c.top);
@@ -145,7 +141,7 @@ export function drawBackground(
       // bolts only appear from the second half
       const a = isBolt ? Math.max(0, Math.min(1, (alt - 0.45) / 0.4)) : decoAlpha;
       if (a <= 0) continue;
-      const img = starImgs[0];
+      const img = starImg;
       if (!isBolt && (!img || !img.complete || img.naturalWidth === 0)) continue;
 
       let y = (d.y - cameraY * d.parallax) % WRAP;
@@ -169,7 +165,7 @@ export function drawBackground(
       ctx.restore();
     }
   }
-  return { color: c.wall };
+  return c.wall;
 }
 
 export function drawWalls(
