@@ -218,6 +218,27 @@ async function verifySessionToken(token: string): Promise<string | null> {
 
 type Resolved = { accessCode: string; viaFallback: boolean };
 
+/**
+ * A log-safe correlation id for an access code: HMAC-SHA256 keyed on the same
+ * session secret, truncated to 8 hex chars. Deliberately not a prefix/suffix
+ * of the real code (an 8-char code from a 32-symbol alphabet only has 40 bits
+ * of entropy — a partial prefix leaks real, brute-forceable bits of it). This
+ * reveals nothing about the code itself; it only lets repeated fallback usage
+ * for the "same" code be spotted across log lines.
+ */
+async function fingerprint(accessCode: string): Promise<string> {
+  try {
+    const key = await getSessionKey();
+    const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(accessCode));
+    return Array.from(new Uint8Array(sig))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("")
+      .slice(0, 8);
+  } catch {
+    return "unavailable";
+  }
+}
+
 async function resolveAccessCode(
   body: Record<string, unknown>
 ): Promise<Resolved | "invalid-token" | null> {
@@ -230,7 +251,7 @@ async function resolveAccessCode(
   if (fallback) {
     // TODO(session-migration): drop this raw access_code fallback once all
     // clients reliably send sessionToken, then require sessionToken here.
-    console.log(`game-api: raw access_code fallback used (${fallback.slice(0, 2)}***)`);
+    console.log(`game-api: raw access_code fallback used (fingerprint=${await fingerprint(fallback)})`);
     return { accessCode: fallback, viaFallback: true };
   }
   return null;
