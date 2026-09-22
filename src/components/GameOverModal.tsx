@@ -12,6 +12,8 @@ interface GameOverModalProps {
   maxFloor: number;
   maxCombo: number;
   user: User | null;
+  /** Per-run token from startGameRun(), required to submit this run's score. */
+  runToken: string;
   onRetry: () => void;
   onGoToMenu: () => void;
   onScoreSubmitted: (updatedUser: User) => void;
@@ -22,6 +24,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   maxFloor,
   maxCombo,
   user,
+  runToken,
   onRetry,
   onGoToMenu,
   onScoreSubmitted,
@@ -46,7 +49,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
     setLoading(true);
 
     try {
-      const data = await submitScoreToServer(user.userCode, score, maxFloor, maxCombo);
+      const data = await submitScoreToServer(user.userCode, runToken, score, maxFloor, maxCombo);
       if (!data.success) throw new Error('Server nije potvrdio rezultat.');
 
       if (pendingIdRef.current) {
@@ -76,6 +79,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
         // Keep the run on this device; it is resent on the next app start.
         pendingIdRef.current = queuePendingScore({
           userCode: user.userCode,
+          runToken,
           score,
           maxFloor,
           maxCombo,
@@ -84,7 +88,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
     } finally {
       if (mountedRef.current) setLoading(false);
     }
-  }, [user, score, maxFloor, maxCombo]);
+  }, [user, runToken, score, maxFloor, maxCombo]);
 
   useEffect(() => {
     mountedRef.current = true;

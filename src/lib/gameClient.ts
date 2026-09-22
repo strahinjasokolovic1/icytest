@@ -90,6 +90,11 @@ export async function updateProfile(
   return invokeGameApi('update-profile', { userCode, username, avatar }, true);
 }
 
+/** Issues a short-lived, per-run token that submitScore must present, binding a claimed score to a real elapsed time. */
+export async function startGameRun(userCode: string): Promise<{ runToken: string }> {
+  return invokeGameApi('start-run', { userCode }, true);
+}
+
 const SUBMIT_RETRY_DELAYS_MS = [400, 1200];
 
 /**
@@ -99,6 +104,7 @@ const SUBMIT_RETRY_DELAYS_MS = [400, 1200];
  */
 export async function submitScore(
   userCode: string,
+  runToken: string,
   score: number,
   maxFloor: number,
   maxCombo: number,
@@ -108,7 +114,7 @@ export async function submitScore(
     try {
       return await invokeGameApi<ScoreResponse>(
         'submit-score',
-        { userCode, score, maxFloor, maxCombo },
+        { userCode, runToken, score, maxFloor, maxCombo },
         true
       );
     } catch (err) {

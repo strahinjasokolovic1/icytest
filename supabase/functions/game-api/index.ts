@@ -239,6 +239,83 @@ async function fingerprint(accessCode: string): Promise<string> {
   }
 }
 
+// --- Run tokens -------------------------------------------------------------
+// Short-lived, per-run token used to bound submit-score's time-plausibility
+// check (see minPlausibleMs below). Reuses the session HMAC key but is
+// structurally a different, non-interchangeable token (a distinct "run" tag
+// and field count), so it can never be swapped for a session token or vice
+// versa.
+
+const RUN_TOKEN_TTL_SECONDS = 30 * 60;
+
+async function createRunToken(accessCode: string): Promise<{ token: string; startedAtMs: number }> {
+  const startedAtMs = Date.now();
+  const expMs = startedAtMs + RUN_TOKEN_TTL_SECONDS * 1000;
+  const payload = `run.${accessCode}.${startedAtMs}.${expMs}`;
+  const key = await getSessionKey();
+  const payloadBytes = new TextEncoder().encode(payload);
+  const sig = await crypto.subtle.sign("HMAC", key, payloadBytes);
+  const token = `${base64UrlEncode(payloadBytes)}.${base64UrlEncode(new Uint8Array(sig))}`;
+  return { token, startedAtMs };
+}
+
+/** Returns the run's start time (ms) if `token` is valid, unexpired, and bound to `expectedAccessCode`. */
+async function verifyRunToken(token: string, expectedAccessCode: string): Promise<number | null> {
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  try {
+    const payloadBytes = base64UrlDecode(parts[0]);
+    const sigBytes = base64UrlDecode(parts[1]);
+    const key = await getSessionKey();
+    const valid = await crypto.subtle.verify("HMAC", key, sigBytes, payloadBytes);
+    if (!valid) return null;
+    const segments = new TextDecoder().decode(payloadBytes).split(".");
+    if (segments.length !== 4 || segments[0] !== "run" || segments[1] !== expectedAccessCode) {
+      return null;
+    }
+    const startedAtMs = Number(segments[2]);
+    const expMs = Number(segments[3]);
+    if (!Number.isFinite(startedAtMs) || !Number.isFinite(expMs) || Date.now() > expMs) {
+      return null;
+    }
+    return startedAtMs;
+  } catch {
+    return null;
+  }
+}
+
+// Best-effort, in-memory-only replay guard: rejects an immediate second use
+// of the same run token within this warm isolate. Does NOT survive an
+// isolate cold start or a request landing on a different instance — the real
+// bound on replay damage is the token's short TTL (see the anti-cheat plan).
+const consumedRunTokens = new Map<string, number>(); // token -> expiry (ms) of the cache entry
+
+function isRunTokenConsumed(token: string): boolean {
+  return consumedRunTokens.has(token);
+}
+
+function markRunTokenConsumed(token: string) {
+  const now = Date.now();
+  for (const [t, expMs] of consumedRunTokens) {
+    if (expMs < now) consumedRunTokens.delete(t);
+  }
+  consumedRunTokens.set(token, now + RUN_TOKEN_TTL_SECONDS * 1000);
+}
+
+// Conservative lower bounds on how fast a floor/combo point can be earned,
+// derived from src/game/config.ts physics (see the anti-cheat plan for the
+// derivation): smallest platform gap (92px) climbed by an unboosted jump
+// (738px/s launch, 1800px/s² gravity) takes ~153ms; the fastest possible gap
+// between two combo-counting wall bounces is the 140ms hit cooldown. Divided
+// by a generous safety factor so a genuinely great player is never flagged.
+const MIN_MS_PER_FLOOR = 153;
+const MIN_MS_PER_COMBO = 140;
+const PLAUSIBILITY_SAFETY_DIVISOR = 3;
+
+function minPlausibleMs(floor: number, combo: number): number {
+  return Math.max(floor * MIN_MS_PER_FLOOR, combo * MIN_MS_PER_COMBO) / PLAUSIBILITY_SAFETY_DIVISOR;
+}
+
 async function resolveAccessCode(
   body: Record<string, unknown>
 ): Promise<Resolved | "invalid-token" | null> {
@@ -472,6 +549,23 @@ Deno.serve(async (req: Request) => {
       return json(200, { success: true, user, rank }, cors);
     }
 
+    if (action === "start-run") {
+      const resolved = await resolveAccessCode(body);
+      if (resolved === "invalid-token") {
+        return json(401, { error: "Sesija je istekla. Prijavite se ponovo." }, cors);
+      }
+      if (!resolved) {
+        return json(400, { error: "Nevažeći format pristupnog koda." }, cors);
+      }
+      const { accessCode } = resolved;
+
+      const rl = await limit(`run:${accessCode}`, 600, 30);
+      if (!rl.allowed) return rateLimited(rl.retry_after, cors);
+
+      const { token } = await createRunToken(accessCode);
+      return json(200, { success: true, runToken: token }, cors);
+    }
+
     if (action === "submit-score") {
       const resolved = await resolveAccessCode(body);
       if (resolved === "invalid-token") {
@@ -485,6 +579,18 @@ Deno.serve(async (req: Request) => {
       const rl = await limit(`score:${accessCode}`, 600, 30);
       if (!rl.allowed) return rateLimited(rl.retry_after, cors);
 
+      if (typeof body.runToken !== "string" || !body.runToken) {
+        return json(400, { error: "Nedostaje token partije." }, cors);
+      }
+      const runToken = body.runToken;
+      const startedAtMs = await verifyRunToken(runToken, accessCode);
+      if (startedAtMs === null) {
+        return json(400, { error: "Nevažeći ili istekao token partije." }, cors);
+      }
+      if (isRunTokenConsumed(runToken)) {
+        return json(400, { error: "Rezultat je već poslat za ovu partiju." }, cors);
+      }
+
       const { score, maxFloor, maxCombo } = body;
       const normalizedScore = normalizeScoreValue(score, undefined, 250000);
       if (normalizedScore === null) {
@@ -497,6 +603,16 @@ Deno.serve(async (req: Request) => {
       const normalizedCombo = normalizeScoreValue(maxCombo, 0, 40);
       if (normalizedCombo === null) {
         return json(400, { error: "Nevažeći combo." }, cors);
+      }
+
+      const elapsedMs = Date.now() - startedAtMs;
+      const requiredMs = minPlausibleMs(normalizedFloor, normalizedCombo);
+      if (elapsedMs < requiredMs) {
+        console.log(
+          `game-api: submit-score rejected as implausible (fingerprint=${await fingerprint(accessCode)}, ` +
+            `elapsedMs=${elapsedMs}, requiredMs=${Math.round(requiredMs)})`
+        );
+        return json(400, { error: "Nevažeći rezultat." }, cors);
       }
 
       const supabase = admin();
@@ -534,6 +650,11 @@ Deno.serve(async (req: Request) => {
         console.error("Incomplete score RPC response");
         return json(500, { error: "Greška pri slanju rezultata." }, cors);
       }
+
+      // Mark the token used only after a confirmed write, so a transient
+      // failure above (RPC error, 500) can still be retried with the same
+      // token instead of being falsely locked out.
+      markRunTokenConsumed(runToken);
 
       const user = toUser(result.row);
       const rank = await getRank(user.highScore);

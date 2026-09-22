@@ -7,7 +7,7 @@ import { Viewport } from './components/Viewport';
 import { useFitViewport } from './lib/useFitViewport';
 import { GameOverModal } from './components/GameOverModal';
 import { User } from './types';
-import { fetchLeaderboard, fetchUserByCode } from './lib/gameClient';
+import { fetchLeaderboard, fetchUserByCode, startGameRun } from './lib/gameClient';
 import { flushPendingScores } from './lib/pendingScore';
 import { hasSupabaseConfig } from './lib/supabaseClient';
 import { setSessionToken } from './lib/session';
@@ -56,6 +56,11 @@ export default function App() {
   // Game session & screen flow state
   const [isGameActive, setIsGameActive] = useState(devPlay);
   const [gameSessionKey, setGameSessionKey] = useState(0);
+
+  // Per-run anti-cheat token: fetched before a run is allowed to start (see beginRun).
+  const [runToken, setRunToken] = useState<string | null>(null);
+  const [startingRun, setStartingRun] = useState(false);
+  const [runStartError, setRunStartError] = useState<string | null>(null);
 
   // Game over state
   const [gameOverStats, setGameOverStats] = useState<{
@@ -132,23 +137,38 @@ export default function App() {
     setUserRank(null);
   };
 
-  // Start a fresh climb from main menu
-  const handleStartClimb = () => {
-    setGameOverStats(null);
-    setGameSessionKey((k) => k + 1);
-    setIsGameActive(true);
-  };
+  // Starts a run from the main menu or the game-over modal. A run token is
+  // required (see game-api's anti-cheat design): without one, submit-score
+  // has nothing to check, so a failed fetch blocks the run rather than
+  // silently starting it — a soft fallback would be a standing bypass, not
+  // a degradation limited to real network problems.
+  const beginRun = useCallback(async () => {
+    if (!user || startingRun) return;
+    setStartingRun(true);
+    setRunStartError(null);
+    try {
+      let result;
+      try {
+        result = await startGameRun(user.userCode);
+      } catch {
+        // One quiet retry for a transient blip before surfacing an error.
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        result = await startGameRun(user.userCode);
+      }
+      setRunToken(result.runToken);
+      setGameOverStats(null);
+      setGameSessionKey((k) => k + 1);
+      setIsGameActive(true);
+    } catch {
+      setRunStartError('Nije moguće započeti partiju. Proverite konekciju i pokušajte ponovo.');
+    } finally {
+      setStartingRun(false);
+    }
+  }, [user, startingRun]);
 
   // Game ended
   const handleGameOver = (score: number, maxFloor: number, maxCombo: number) => {
     setGameOverStats({ score, maxFloor, maxCombo });
-  };
-
-  // Retry from game over modal
-  const handleRetryClimb = () => {
-    setGameOverStats(null);
-    setGameSessionKey((k) => k + 1);
-    setIsGameActive(true);
   };
 
   // Return to main menu
@@ -241,11 +261,16 @@ export default function App() {
           >
             {/* Left Column: Start Game Hero Launcher */}
             <div className={fit.scaled ? 'w-[62%] min-h-0' : 'shrink-0'}>
+              {runStartError && (
+                <div className="mb-3 bg-s2s-error text-white border-[3px] border-s2s-ink p-3 text-xs font-body font-bold text-center">
+                  {runStartError}
+                </div>
+              )}
               <UserProfileCard
                 user={user}
                 rank={userRank}
                 onLogout={handleLogout}
-                onPlay={handleStartClimb}
+                onPlay={beginRun}
                 onUserUpdated={(updatedUser) => {
                   setUser(updatedUser);
                   fetchGlobalTop();
@@ -263,13 +288,14 @@ export default function App() {
       </main>
 
       {/* Game Over Modal (With Menu and Repeat buttons) */}
-      {gameOverStats && (
+      {gameOverStats && runToken && (
         <GameOverModal
           score={gameOverStats.score}
           maxFloor={gameOverStats.maxFloor}
           maxCombo={gameOverStats.maxCombo}
           user={user}
-          onRetry={handleRetryClimb}
+          runToken={runToken}
+          onRetry={beginRun}
           onGoToMenu={handleReturnToMenu}
           onScoreSubmitted={handleScoreSubmitted}
         />
