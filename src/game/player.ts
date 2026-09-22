@@ -1,5 +1,5 @@
 import { GAME, jumpImpulse } from './config';
-import type { InputState, PlayerState, WallSide } from './types';
+import type { InputState, PlayerState } from './types';
 
 export function analogInput(input: InputState): number {
   if (input.tiltEnabled && Math.abs(input.tilt) > 0.09) {
@@ -8,14 +8,6 @@ export function analogInput(input: InputState): number {
   if (input.left && !input.right) return -1;
   if (input.right && !input.left) return 1;
   return 0;
-}
-
-export function axisAwayFromWall(side: WallSide, axis: number) {
-  return (side === 'left' && axis > 0) || (side === 'right' && axis < 0);
-}
-
-export function axisIntoWall(side: WallSide, axis: number) {
-  return (side === 'left' && axis < 0) || (side === 'right' && axis > 0);
 }
 
 export function updateHorizontalMovement(player: PlayerState, input: InputState, dt: number) {
@@ -77,7 +69,6 @@ export function applyJump(player: PlayerState, withFlip: boolean) {
   const speedAbs = Math.abs(player.vx);
   player.vy = jumpImpulse(speedAbs);
   player.isGrounded = false;
-  player.startJumpY = player.y;
 
   const avgGap = (GAME.PLATFORM.minVerticalGap + GAME.PLATFORM.maxVerticalGap) / 2;
   const predictedFloors = Math.floor(
@@ -94,7 +85,7 @@ export function applyJump(player: PlayerState, withFlip: boolean) {
     player.glowTier = 0;
   }
 
-  return { speedAbs, predictedFloors, superJump: predictedFloors >= 4 };
+  return { speedAbs, superJump: predictedFloors >= 4 };
 }
 
 export function updateFlip(player: PlayerState, dt: number) {

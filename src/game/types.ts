@@ -1,5 +1,4 @@
 export type PlatformType = 'normal' | 'vanishing' | 'spring' | 'rocket';
-export type GamePhase = 'playing' | 'paused' | 'gameover';
 export type WallSide = 'left' | 'right';
 
 export interface PlayerState {
@@ -18,8 +17,6 @@ export interface PlayerState {
   isFlipping: boolean;
   flipRate: number;
   glowTier: number;
-  startJumpY: number;
-  startJumpFloor: number;
   avatar: string;
   touchingWall: boolean;
   lastWallSide: WallSide | null;

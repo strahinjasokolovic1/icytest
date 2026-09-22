@@ -10,18 +10,17 @@ export function emptyCombo(): ComboState {
   };
 }
 
-export function tickCombo(combo: ComboState, dt: number): boolean {
+export function tickCombo(combo: ComboState, dt: number) {
   if (combo.count <= 0) {
     combo.timer = 0;
-    return false;
+    return;
   }
 
   combo.timer -= dt;
-  if (combo.timer > 0) return false;
+  if (combo.timer > 0) return;
 
   combo.count = 0;
   combo.timer = 0;
-  return true;
 }
 
 export function applyWallHitCombo(combo: ComboState) {
@@ -40,11 +39,6 @@ export function applyWallHitCombo(combo: ComboState) {
 // Repeat hit on the same wall: combo stays as is and the timer keeps running.
 export function applyRepeatWallHit(combo: ComboState) {
   return { count: combo.count, score: 0 };
-}
-
-export function resetCombo(combo: ComboState) {
-  combo.count = 0;
-  combo.timer = 0;
 }
 
 export function comboGaugeValue(combo: ComboState) {

@@ -4,12 +4,8 @@ export const S2S = {
   yellowDeep: '#E0A800',
   blue: '#2062D4',
   blueDark: '#134595',
-  blueDeeper: '#0C2E63',
-  paper: '#FCFDFF',
-  paperShade: '#E8EFFB',
   white: '#FFFFFF',
   ink: '#000000',
-  error: '#B00020',
 } as const;
 
 export const FONT_DISPLAY = 'Jost, sans-serif';

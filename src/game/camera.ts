@@ -9,7 +9,3 @@ export function updateCamera(cameraY: number, player: PlayerState, viewHeight: n
   }
   return cameraY;
 }
-
-export function worldToScreenY(worldY: number, cameraY: number) {
-  return worldY - cameraY;
-}

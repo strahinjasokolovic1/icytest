@@ -102,7 +102,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (isLocalDevPlay()) {
+    if (devPlay) {
       setLoadingUser(false);
       return;
     }
@@ -122,7 +122,7 @@ export default function App() {
       setLoadingUser(false);
     }
     fetchGlobalTop();
-  }, [fetchUserData, fetchGlobalTop]);
+  }, [devPlay, fetchUserData, fetchGlobalTop]);
 
   const handleAuthSuccess = (newUser: User) => {
     setUser(newUser);

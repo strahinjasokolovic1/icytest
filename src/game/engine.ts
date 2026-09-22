@@ -55,8 +55,6 @@ function createPlayer(avatar: string, desktopStart: boolean): PlayerState {
     isFlipping: false,
     flipRate: GAME.VISUAL.flipDegPerFrame,
     glowTier: 0,
-    startJumpY: y,
-    startJumpFloor: 0,
     avatar,
     touchingWall: false,
     lastWallSide: null,
@@ -70,7 +68,6 @@ export class GameWorld {
   platforms: Platform[] = [];
   cameraY = 0;
   score = 0;
-  currentFloor = 0;
   maxFloorReached = 0;
   maxCombo = 0;
   combo: ComboState = emptyCombo();
@@ -78,7 +75,6 @@ export class GameWorld {
   rocketFlightTimer = 0;
   timeElapsed = 0;
   lastLandedFloor = 0;
-  lastLandTime = 0;
   nextFloor = 1;
   private avatar: string;
   private restingPlat: Platform | null = null;
@@ -98,7 +94,6 @@ export class GameWorld {
     this.player = createPlayer(this.avatar, opts.desktopStart);
     this.cameraY = 0;
     this.score = 0;
-    this.currentFloor = 0;
     this.maxFloorReached = 0;
     this.maxCombo = 0;
     this.combo = emptyCombo();
@@ -106,7 +101,6 @@ export class GameWorld {
     this.rocketFlightTimer = 0;
     this.timeElapsed = 0;
     this.lastLandedFloor = 0;
-    this.lastLandTime = 0;
     this.restingPlat = null;
     this.jumpBuffer = 0;
     this.prevJumpHeld = false;
@@ -140,7 +134,6 @@ export class GameWorld {
       this.combo,
       view,
       dt,
-      input,
       this.queue.events
     );
     if (this.combo.best > this.maxCombo) this.maxCombo = this.combo.best;
@@ -183,9 +176,7 @@ export class GameWorld {
       }
     }
 
-    if (tickCombo(this.combo, dt)) {
-      this.queue.push({ type: 'comboReset' });
-    }
+    tickCombo(this.combo, dt);
 
     this.syncComboGauge();
 
@@ -241,16 +232,12 @@ export class GameWorld {
   }
 
   private handleLanding(plat: Platform): boolean {
-    const floorsJumped = Math.max(0, plat.floor - this.player.startJumpFloor);
-    this.queue.push({ type: 'landing', platform: plat, floorsJumped });
-    this.lastLandTime = this.timeElapsed;
     if (plat.floor > this.lastLandedFloor) {
       this.score += 10;
     }
     this.lastLandedFloor = plat.floor;
     if (plat.floor > this.maxFloorReached) {
       this.maxFloorReached = plat.floor;
-      this.currentFloor = plat.floor;
     }
 
     if (plat.type === 'normal' && plat.floor !== 0) {
@@ -274,8 +261,6 @@ export class GameWorld {
       this.player.isFlipping = true;
       this.player.flipRate = GAME.VISUAL.flipDegFast;
       this.player.glowTier = 2;
-      this.player.startJumpY = this.player.y;
-      this.player.startJumpFloor = plat.floor;
       this.queue.push({ type: 'rocket', x: plat.x + plat.width / 2, y: plat.y });
       return true;
     }
@@ -286,13 +271,10 @@ export class GameWorld {
       this.player.isFlipping = true;
       this.player.flipRate = GAME.VISUAL.flipDegPerFrame;
       this.player.glowTier = 1;
-      this.player.startJumpY = this.player.y;
-      this.player.startJumpFloor = plat.floor;
       this.queue.push({ type: 'spring', x: this.player.x + this.player.width / 2, y: plat.y });
       return true;
     }
 
-    this.player.startJumpFloor = plat.floor;
     return false;
   }
 
