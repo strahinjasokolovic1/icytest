@@ -10,6 +10,19 @@ import { User } from './types';
 import { fetchLeaderboard, fetchUserByCode } from './lib/gameClient';
 import { flushPendingScores } from './lib/pendingScore';
 import { hasSupabaseConfig } from './lib/supabaseClient';
+import { setSessionToken } from './lib/session';
+
+const GLOBAL_TOP_CACHE_MS = 10_000;
+let globalTopCache: { data: Awaited<ReturnType<typeof fetchLeaderboard>>; expiresAt: number } | null = null;
+
+async function fetchLeaderboardCached() {
+  if (globalTopCache && globalTopCache.expiresAt > Date.now()) {
+    return globalTopCache.data;
+  }
+  const data = await fetchLeaderboard();
+  globalTopCache = { data, expiresAt: Date.now() + GLOBAL_TOP_CACHE_MS };
+  return data;
+}
 
 const DEV_GUEST: User = {
   id: 'dev-guest',
@@ -72,7 +85,7 @@ export default function App() {
   // Fetch top global score
   const fetchGlobalTop = useCallback(async () => {
     try {
-      const data = await fetchLeaderboard();
+      const data = await fetchLeaderboardCached();
       if (data.leaderboard.length > 0) {
         const top = data.leaderboard[0];
         setGlobalTopScore(top.highScore);
@@ -114,6 +127,7 @@ export default function App() {
 
   const handleLogout = () => {
     localStorage.removeItem('icy_tower_user_code');
+    setSessionToken(null);
     setUser(null);
     setUserRank(null);
   };
