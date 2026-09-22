@@ -303,12 +303,35 @@ function markRunTokenConsumed(token: string) {
 }
 
 // Conservative lower bounds on how fast a floor/combo point can be earned,
-// derived from src/game/config.ts physics (see the anti-cheat plan for the
-// derivation): smallest platform gap (92px) climbed by an unboosted jump
-// (738px/s launch, 1800px/s² gravity) takes ~153ms; the fastest possible gap
-// between two combo-counting wall bounces is the 140ms hit cooldown. Divided
-// by a generous safety factor so a genuinely great player is never flagged.
-const MIN_MS_PER_FLOOR = 153;
+// each a true theoretical minimum (not an "average player" estimate), then
+// divided by a generous safety factor so a genuinely great run is never
+// flagged. Derivations, from src/game/config.ts and src/game/player.ts /
+// collision.ts (see the anti-cheat plan for the full walkthrough):
+//
+// MIN_MS_PER_FLOOR: the smallest real platform gap is
+// GAME.PLATFORM.minVerticalGap = 92px. The launch speed feeding that jump is
+// NOT the base GAME.PLAYER.jumpVelocity (-738px/s) — applyJump() (player.ts)
+// passes the player's current horizontal speed into jumpImpulse(), which
+// grows the vertical launch speed with it, and wall bounces can drive that
+// horizontal speed up to the hard cap GAME.PLAYER.speedCap = 960px/s
+// (collision.ts). At that cap: jumpImpulse(960) = jumpVelocity -
+// (jumpBoostK*960 + jumpSuperK*960^2) = -738 - (480 + 768) = -1986px/s.
+// Solving 92 = 1986t - 900t^2 (gravity = GAME.PLAYER.gravity = 1800px/s^2)
+// for the first root gives t ~= 47ms — the true fastest-possible floor, not
+// the ~153ms an unboosted-launch estimate would give (that number undersold
+// how fast a sustained-speed run can go, which would have made the check too
+// strict and risked flagging a real great run).
+//
+// MIN_MS_PER_COMBO: GAME.WALL.hitCooldown = 0.14s is a hard, speed-independent
+// timer (player.wallHitCooldown is set to it on every wall touch and gates
+// the next one, unconditionally) — no boost formula touches it, so this one
+// doesn't have the same failure mode as the floor bound. It's also not even
+// the tightest real constraint: a combo point requires alternating walls, and
+// the simulated play width is fixed (canvas.width = CANVAS_WIDTH = 480,
+// scaled visually but never resized), so the wall-to-wall span is ~396px;
+// crossing it even at the 960px/s speed cap takes ~412ms, far more than the
+// 140ms cooldown. So 140ms is a true (if loose) lower bound either way.
+const MIN_MS_PER_FLOOR = 47;
 const MIN_MS_PER_COMBO = 140;
 const PLAUSIBILITY_SAFETY_DIVISOR = 3;
 
