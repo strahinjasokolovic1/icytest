@@ -2,6 +2,8 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const ALLOWED_ORIGINS = new Set([
+  "http://127.0.0.1:3000",
+  "http://localhost:3000",
   "https://test.fonis.rs",
   "https://icytest.vercel.app",
   "https://s2s.fonis.rs",
@@ -13,22 +15,15 @@ function corsHeadersFor(origin: string | null): Record<string, string> | null {
   }
   return {
     "Access-Control-Allow-Origin": origin,
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Headers":
+      "authorization, x-client-info, apikey, content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Vary": "Origin",
+    Vary: "Origin",
   };
 }
 
 const ACCESS_CODE_PATTERN = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/;
-const VALID_AVATARS = new Set([
-  "guarana-original",
-  "guarana-nosugar",
-  "guarana-asiana-kasa",
-  "guarana-asiana-neko",
-  "guarana-asiana-saiyan",
-  "guarana-joker",
-]);
-
+const VALID_AVATARS = new Set(["default", "s2s", "joker", "petar"]);
 const SESSION_TTL_SECONDS = 12 * 60 * 60;
 
 type ResultRow = {
@@ -77,7 +72,11 @@ function isResultRow(value: unknown): value is ResultRow {
   );
 }
 
-function json(status: number, body: Record<string, unknown>, cors: Record<string, string>) {
+function json(
+  status: number,
+  body: Record<string, unknown>,
+  cors: Record<string, string>,
+) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { ...cors, "Content-Type": "application/json" },
@@ -94,7 +93,7 @@ function rateLimited(retryAfter: number, cors: Record<string, string>) {
         "Content-Type": "application/json",
         "Retry-After": String(Math.max(1, Math.ceil(retryAfter))),
       },
-    }
+    },
   );
 }
 
@@ -111,7 +110,11 @@ function normalizeAccessCode(value: unknown) {
   return ACCESS_CODE_PATTERN.test(normalized) ? normalized : null;
 }
 
-function normalizeScoreValue(value: unknown, fallback: number | undefined, max: number) {
+function normalizeScoreValue(
+  value: unknown,
+  fallback: number | undefined,
+  max: number,
+) {
   const candidate = value === undefined ? fallback : value;
   if (typeof candidate !== "number" || !Number.isFinite(candidate)) {
     return null;
@@ -125,7 +128,7 @@ function toUser(row: ResultRow) {
     id: String(row.id),
     userCode: row.access_code,
     username: row.username?.trim() || row.access_code,
-    avatar: row.avatar || "guarana-original",
+    avatar: row.avatar || "default",
     highScore: asNumber(row.high_score),
     maxFloor: asNumber(row.max_floor),
     maxCombo: asNumber(row.max_combo),
@@ -135,12 +138,15 @@ function toUser(row: ResultRow) {
 
 function admin() {
   const url = Deno.env.get("SUPABASE_URL");
-  const key =
-    JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}")["default"];
+  const key = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}")[
+    "default"
+  ];
   if (!url || !key) {
     throw new Error("Missing Supabase service credentials");
   }
-  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
 }
 
 // --- Session tokens -------------------------------------------------------
@@ -151,14 +157,17 @@ function admin() {
 function base64UrlEncode(bytes: Uint8Array): string {
   let binary = "";
   for (const b of bytes) binary += String.fromCharCode(b);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
 }
 
 function base64UrlDecode(value: string): Uint8Array {
-  const padded = value.replace(/-/g, "+").replace(/_/g, "/").padEnd(
-    value.length + ((4 - (value.length % 4)) % 4),
-    "="
-  );
+  const padded = value
+    .replace(/-/g, "+")
+    .replace(/_/g, "/")
+    .padEnd(value.length + ((4 - (value.length % 4)) % 4), "=");
   const binary = atob(padded);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
@@ -179,7 +188,7 @@ function getSessionKey(): Promise<CryptoKey> {
       new TextEncoder().encode(secret),
       { name: "HMAC", hash: "SHA-256" },
       false,
-      ["sign", "verify"]
+      ["sign", "verify"],
     );
   }
   return sessionKeyPromise;
@@ -202,14 +211,19 @@ async function verifySessionToken(token: string): Promise<string | null> {
     const payloadBytes = base64UrlDecode(payloadB64);
     const sigBytes = base64UrlDecode(sigB64);
     const key = await getSessionKey();
-    const valid = await crypto.subtle.verify("HMAC", key, sigBytes, payloadBytes);
+    const valid = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      sigBytes,
+      payloadBytes,
+    );
     if (!valid) return null;
-    const payload = new TextDecoder().decode(payloadBytes);
-    const dot = payload.lastIndexOf(".");
-    if (dot === -1) return null;
-    const accessCode = payload.slice(0, dot);
-    const exp = Number(payload.slice(dot + 1));
-    if (!Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000)) return null;
+    const segments = new TextDecoder().decode(payloadBytes).split(".");
+    if (segments.length !== 2) return null;
+    const [accessCode, expRaw] = segments;
+    const exp = Number(expRaw);
+    if (!Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000))
+      return null;
     return normalizeAccessCode(accessCode);
   } catch {
     return null;
@@ -229,7 +243,11 @@ type Resolved = { accessCode: string; viaFallback: boolean };
 async function fingerprint(accessCode: string): Promise<string> {
   try {
     const key = await getSessionKey();
-    const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(accessCode));
+    const sig = await crypto.subtle.sign(
+      "HMAC",
+      key,
+      new TextEncoder().encode(accessCode),
+    );
     return Array.from(new Uint8Array(sig))
       .map((b) => b.toString(16).padStart(2, "0"))
       .join("")
@@ -248,7 +266,9 @@ async function fingerprint(accessCode: string): Promise<string> {
 
 const RUN_TOKEN_TTL_SECONDS = 30 * 60;
 
-async function createRunToken(accessCode: string): Promise<{ token: string; startedAtMs: number }> {
+async function createRunToken(
+  accessCode: string,
+): Promise<{ token: string; startedAtMs: number }> {
   const startedAtMs = Date.now();
   const expMs = startedAtMs + RUN_TOKEN_TTL_SECONDS * 1000;
   const payload = `run.${accessCode}.${startedAtMs}.${expMs}`;
@@ -260,22 +280,38 @@ async function createRunToken(accessCode: string): Promise<{ token: string; star
 }
 
 /** Returns the run's start time (ms) if `token` is valid, unexpired, and bound to `expectedAccessCode`. */
-async function verifyRunToken(token: string, expectedAccessCode: string): Promise<number | null> {
+async function verifyRunToken(
+  token: string,
+  expectedAccessCode: string,
+): Promise<number | null> {
   const parts = token.split(".");
   if (parts.length !== 2) return null;
   try {
     const payloadBytes = base64UrlDecode(parts[0]);
     const sigBytes = base64UrlDecode(parts[1]);
     const key = await getSessionKey();
-    const valid = await crypto.subtle.verify("HMAC", key, sigBytes, payloadBytes);
+    const valid = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      sigBytes,
+      payloadBytes,
+    );
     if (!valid) return null;
     const segments = new TextDecoder().decode(payloadBytes).split(".");
-    if (segments.length !== 4 || segments[0] !== "run" || segments[1] !== expectedAccessCode) {
+    if (
+      segments.length !== 4 ||
+      segments[0] !== "run" ||
+      segments[1] !== expectedAccessCode
+    ) {
       return null;
     }
     const startedAtMs = Number(segments[2]);
     const expMs = Number(segments[3]);
-    if (!Number.isFinite(startedAtMs) || !Number.isFinite(expMs) || Date.now() > expMs) {
+    if (
+      !Number.isFinite(startedAtMs) ||
+      !Number.isFinite(expMs) ||
+      Date.now() > expMs
+    ) {
       return null;
     }
     return startedAtMs;
@@ -284,10 +320,11 @@ async function verifyRunToken(token: string, expectedAccessCode: string): Promis
   }
 }
 
-// Best-effort, in-memory-only replay guard: rejects an immediate second use
-// of the same run token within this warm isolate. Does NOT survive an
-// isolate cold start or a request landing on a different instance — the real
-// bound on replay damage is the token's short TTL (see the anti-cheat plan).
+// Best-effort in-memory fast-path for immediate duplicate submissions on the
+// same warm instance. This map does not survive cold starts and is not shared
+// between instances, so it is not a security boundary. submit_game_score()
+// atomically guarantees one-time redemption globally; this check only avoids
+// an unnecessary DB call for an obvious duplicate on the same instance.
 const consumedRunTokens = new Map<string, number>(); // token -> expiry (ms) of the cache entry
 
 function isRunTokenConsumed(token: string): boolean {
@@ -336,11 +373,14 @@ const MIN_MS_PER_COMBO = 140;
 const PLAUSIBILITY_SAFETY_DIVISOR = 3;
 
 function minPlausibleMs(floor: number, combo: number): number {
-  return Math.max(floor * MIN_MS_PER_FLOOR, combo * MIN_MS_PER_COMBO) / PLAUSIBILITY_SAFETY_DIVISOR;
+  return (
+    Math.max(floor * MIN_MS_PER_FLOOR, combo * MIN_MS_PER_COMBO) /
+    PLAUSIBILITY_SAFETY_DIVISOR
+  );
 }
 
 async function resolveAccessCode(
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
 ): Promise<Resolved | "invalid-token" | null> {
   if (typeof body.sessionToken === "string" && body.sessionToken) {
     const code = await verifySessionToken(body.sessionToken);
@@ -351,7 +391,9 @@ async function resolveAccessCode(
   if (fallback) {
     // TODO(session-migration): drop this raw access_code fallback once all
     // clients reliably send sessionToken, then require sessionToken here.
-    console.log(`game-api: raw access_code fallback used (fingerprint=${await fingerprint(fallback)})`);
+    console.log(
+      `game-api: raw access_code fallback used (fingerprint=${await fingerprint(fallback)})`,
+    );
     return { accessCode: fallback, viaFallback: true };
   }
   return null;
@@ -359,7 +401,11 @@ async function resolveAccessCode(
 
 // --- Rate limiting ----------------------------------------------------------
 
-async function limit(bucket: string, windowSeconds: number, max: number): Promise<RateLimitResponse> {
+async function limit(
+  bucket: string,
+  windowSeconds: number,
+  max: number,
+): Promise<RateLimitResponse> {
   try {
     const { data, error } = await admin().rpc("rate_limit_hit", {
       p_bucket: bucket,
@@ -376,7 +422,9 @@ async function limit(bucket: string, windowSeconds: number, max: number): Promis
 }
 
 function clientIp(req: Request): string {
-  return (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
+  return (
+    (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown"
+  );
 }
 
 // --- Data access --------------------------------------------------------
@@ -432,7 +480,10 @@ async function isUsernameTaken(username: string, exceptId: number) {
 // 10s module-scope cache so bursts of leaderboard reads (multiple components,
 // multiple tabs) don't need a rate limit of their own.
 
-let leaderboardCache: { payload: Record<string, unknown>; expiresAt: number } | null = null;
+let leaderboardCache: {
+  payload: Record<string, unknown>;
+  expiresAt: number;
+} | null = null;
 const LEADERBOARD_CACHE_MS = 10_000;
 
 Deno.serve(async (req: Request) => {
@@ -458,16 +509,23 @@ Deno.serve(async (req: Request) => {
 
     if (action === "login") {
       const accessCode = normalizeAccessCode(body.userCode);
+      // Intentional ordering trade-off: validate against the DB before charging
+      // failure buckets, so successful logins neither consume nor inherit them.
+      // Invalid attempts incur one lookup; the per-IP bucket bounds total volume.
       const row = accessCode ? await findByCode(accessCode) : null;
 
       if (!row) {
-        const attemptedKey = (accessCode ?? String(body.userCode ?? "")).slice(0, 32) || "unknown";
+        const attemptedKey =
+          (accessCode ?? String(body.userCode ?? "")).slice(0, 32) || "unknown";
         const [codeLimit, ipLimit] = await Promise.all([
           limit(`login:code:${attemptedKey}`, 3600, 5),
           limit(`login:ip:${clientIp(req)}`, 300, 60),
         ]);
         if (!codeLimit.allowed || !ipLimit.allowed) {
-          return rateLimited(Math.max(codeLimit.retry_after, ipLimit.retry_after), cors);
+          return rateLimited(
+            Math.max(codeLimit.retry_after, ipLimit.retry_after),
+            cors,
+          );
         }
         // Generic on purpose: don't reveal whether the code was malformed or
         // simply doesn't exist, so guessing can't be narrowed down.
@@ -478,13 +536,28 @@ Deno.serve(async (req: Request) => {
       const rank = await getRank(user.highScore);
       const needsProfile = !row.username?.trim();
       const sessionToken = await createSessionToken(row.access_code);
-      return json(200, { success: true, isNew: needsProfile, needsProfile, user, rank, sessionToken }, cors);
+      return json(
+        200,
+        {
+          success: true,
+          isNew: needsProfile,
+          needsProfile,
+          user,
+          rank,
+          sessionToken,
+        },
+        cors,
+      );
     }
 
     if (action === "user") {
       const resolved = await resolveAccessCode(body);
       if (resolved === "invalid-token") {
-        return json(401, { error: "Sesija je istekla. Prijavite se ponovo." }, cors);
+        return json(
+          401,
+          { error: "Sesija je istekla. Prijavite se ponovo." },
+          cors,
+        );
       }
       if (!resolved) {
         return json(400, { error: "Nevažeći format pristupnog koda." }, cors);
@@ -501,13 +574,21 @@ Deno.serve(async (req: Request) => {
       const user = toUser(row);
       const rank = await getRank(user.highScore);
       const needsProfile = !row.username?.trim();
-      return json(200, { success: true, isNew: needsProfile, needsProfile, user, rank }, cors);
+      return json(
+        200,
+        { success: true, isNew: needsProfile, needsProfile, user, rank },
+        cors,
+      );
     }
 
     if (action === "update-profile") {
       const resolved = await resolveAccessCode(body);
       if (resolved === "invalid-token") {
-        return json(401, { error: "Sesija je istekla. Prijavite se ponovo." }, cors);
+        return json(
+          401,
+          { error: "Sesija je istekla. Prijavite se ponovo." },
+          cors,
+        );
       }
       if (!resolved) {
         return json(400, { error: "Nevažeći format pristupnog koda." }, cors);
@@ -529,7 +610,11 @@ Deno.serve(async (req: Request) => {
         }
         const nextName = body.username.trim();
         if (!nextName || nextName.length > 20) {
-          return json(400, { error: "Nadimak mora imati između 1 i 20 karaktera." }, cors);
+          return json(
+            400,
+            { error: "Nadimak mora imati između 1 i 20 karaktera." },
+            cors,
+          );
         }
         const currentName = row.username?.trim() ?? "";
         if (nextName.toLowerCase() !== currentName.toLowerCase()) {
@@ -542,7 +627,10 @@ Deno.serve(async (req: Request) => {
       }
 
       if (Object.prototype.hasOwnProperty.call(body, "avatar")) {
-        if (typeof body.avatar !== "string" || !VALID_AVATARS.has(body.avatar)) {
+        if (
+          typeof body.avatar !== "string" ||
+          !VALID_AVATARS.has(body.avatar)
+        ) {
           return json(400, { error: "Nevažeći avatar." }, cors);
         }
         updates.avatar = body.avatar;
@@ -575,7 +663,11 @@ Deno.serve(async (req: Request) => {
     if (action === "start-run") {
       const resolved = await resolveAccessCode(body);
       if (resolved === "invalid-token") {
-        return json(401, { error: "Sesija je istekla. Prijavite se ponovo." }, cors);
+        return json(
+          401,
+          { error: "Sesija je istekla. Prijavite se ponovo." },
+          cors,
+        );
       }
       if (!resolved) {
         return json(400, { error: "Nevažeći format pristupnog koda." }, cors);
@@ -592,7 +684,11 @@ Deno.serve(async (req: Request) => {
     if (action === "submit-score") {
       const resolved = await resolveAccessCode(body);
       if (resolved === "invalid-token") {
-        return json(401, { error: "Sesija je istekla. Prijavite se ponovo." }, cors);
+        return json(
+          401,
+          { error: "Sesija je istekla. Prijavite se ponovo." },
+          cors,
+        );
       }
       if (!resolved) {
         return json(400, { error: "Nevažeći format pristupnog koda." }, cors);
@@ -608,10 +704,18 @@ Deno.serve(async (req: Request) => {
       const runToken = body.runToken;
       const startedAtMs = await verifyRunToken(runToken, accessCode);
       if (startedAtMs === null) {
-        return json(400, { error: "Nevažeći ili istekao token partije." }, cors);
+        return json(
+          400,
+          { error: "Nevažeći ili istekao token partije." },
+          cors,
+        );
       }
       if (isRunTokenConsumed(runToken)) {
-        return json(400, { error: "Rezultat je već poslat za ovu partiju." }, cors);
+        return json(
+          400,
+          { error: "Rezultat je već poslat za ovu partiju." },
+          cors,
+        );
       }
 
       const { score, maxFloor, maxCombo } = body;
@@ -623,7 +727,7 @@ Deno.serve(async (req: Request) => {
       if (normalizedFloor === null) {
         return json(400, { error: "Nevažeći sprat." }, cors);
       }
-      const normalizedCombo = normalizeScoreValue(maxCombo, 0, 40);
+      const normalizedCombo = normalizeScoreValue(maxCombo, 0, 300);
       if (normalizedCombo === null) {
         return json(400, { error: "Nevažeći combo." }, cors);
       }
@@ -633,7 +737,7 @@ Deno.serve(async (req: Request) => {
       if (elapsedMs < requiredMs) {
         console.log(
           `game-api: submit-score rejected as implausible (fingerprint=${await fingerprint(accessCode)}, ` +
-            `elapsedMs=${elapsedMs}, requiredMs=${Math.round(requiredMs)})`
+            `elapsedMs=${elapsedMs}, requiredMs=${Math.round(requiredMs)})`,
         );
         return json(400, { error: "Nevažeći rezultat." }, cors);
       }
@@ -644,6 +748,7 @@ Deno.serve(async (req: Request) => {
         p_score: normalizedScore,
         p_floor: normalizedFloor,
         p_combo: normalizedCombo,
+        p_run_started_at_ms: startedAtMs,
       });
       if (error) {
         console.error("Score RPC failed", error);
@@ -651,7 +756,11 @@ Deno.serve(async (req: Request) => {
       }
 
       const result = data as ScoreRpcResponse | null;
-      if (!result || typeof result !== "object" || typeof result.ok !== "boolean") {
+      if (
+        !result ||
+        typeof result !== "object" ||
+        typeof result.ok !== "boolean"
+      ) {
         console.error("Unexpected score RPC response");
         return json(500, { error: "Greška pri slanju rezultata." }, cors);
       }
@@ -665,11 +774,20 @@ Deno.serve(async (req: Request) => {
             return json(400, { error: "Nevažeći sprat." }, cors);
           case "invalid_combo":
             return json(400, { error: "Nevažeći combo." }, cors);
+          case "run_already_submitted":
+            return json(
+              400,
+              { error: "Rezultat je već poslat za ovu partiju." },
+              cors,
+            );
         }
         console.error("Score RPC rejected request", result.error ?? "unknown");
         return json(500, { error: "Greška pri slanju rezultata." }, cors);
       }
-      if (!isResultRow(result.row) || typeof result.isNewHighScore !== "boolean") {
+      if (
+        !isResultRow(result.row) ||
+        typeof result.isNewHighScore !== "boolean"
+      ) {
         console.error("Incomplete score RPC response");
         return json(500, { error: "Greška pri slanju rezultata." }, cors);
       }
@@ -681,12 +799,16 @@ Deno.serve(async (req: Request) => {
 
       const user = toUser(result.row);
       const rank = await getRank(user.highScore);
-      return json(200, {
-        success: true,
-        isNewHighScore: result.isNewHighScore,
-        user,
-        rank,
-      }, cors);
+      return json(
+        200,
+        {
+          success: true,
+          isNewHighScore: result.isNewHighScore,
+          user,
+          rank,
+        },
+        cors,
+      );
     }
 
     if (action === "leaderboard") {
@@ -697,7 +819,10 @@ Deno.serve(async (req: Request) => {
       const supabase = admin();
       const { data, error, count } = await supabase
         .from("Result")
-        .select("id, username, high_score, time_of_result, avatar, max_floor, max_combo", { count: "exact" })
+        .select(
+          "id, username, high_score, time_of_result, avatar, max_floor, max_combo",
+          { count: "exact" },
+        )
         .not("username", "is", null)
         .neq("username", "")
         .order("high_score", { ascending: false })
@@ -737,7 +862,10 @@ Deno.serve(async (req: Request) => {
         leaderboard,
         totalPlayers: count ?? leaderboard.length,
       };
-      leaderboardCache = { payload, expiresAt: Date.now() + LEADERBOARD_CACHE_MS };
+      leaderboardCache = {
+        payload,
+        expiresAt: Date.now() + LEADERBOARD_CACHE_MS,
+      };
       return json(200, payload, cors);
     }
 
