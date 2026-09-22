@@ -13,10 +13,13 @@ interface LeaderboardProps {
   onRefresh?: () => void;
 }
 
+const REFRESH_COOLDOWN_MS = 5_000;
+
 export const Leaderboard: React.FC<LeaderboardProps> = ({ currentUser, currentRank, onRefresh }) => {
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [totalPlayers, setTotalPlayers] = useState(0);
+  const [refreshCoolingDown, setRefreshCoolingDown] = useState(false);
 
   const loadLeaderboard = async () => {
     setLoading(true);
@@ -57,11 +60,14 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentUser, currentRa
 
           <button
             onClick={() => {
+              if (refreshCoolingDown) return;
               loadLeaderboard();
               if (onRefresh) onRefresh();
+              setRefreshCoolingDown(true);
+              setTimeout(() => setRefreshCoolingDown(false), REFRESH_COOLDOWN_MS);
             }}
-            disabled={loading}
-            className="s2s-btn s2s-focus"
+            disabled={loading || refreshCoolingDown}
+            className="s2s-btn s2s-focus disabled:opacity-50"
             title="Osveži"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} strokeWidth={3} />

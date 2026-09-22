@@ -6,13 +6,14 @@ const MAX_ENTRIES = 20;
 export interface PendingScore {
   id: string;
   userCode: string;
+  runToken: string;
   score: number;
   maxFloor: number;
   maxCombo: number;
   ts: number;
 }
 
-export type PendingRun = Pick<PendingScore, 'userCode' | 'score' | 'maxFloor' | 'maxCombo'>;
+export type PendingRun = Pick<PendingScore, 'userCode' | 'runToken' | 'score' | 'maxFloor' | 'maxCombo'>;
 
 function isPendingScore(value: unknown): value is PendingScore {
   if (!value || typeof value !== 'object') return false;
@@ -20,6 +21,7 @@ function isPendingScore(value: unknown): value is PendingScore {
   return (
     typeof v.id === 'string' &&
     typeof v.userCode === 'string' &&
+    typeof v.runToken === 'string' &&
     typeof v.score === 'number' &&
     typeof v.maxFloor === 'number' &&
     typeof v.maxCombo === 'number' &&
@@ -69,7 +71,7 @@ export function flushPendingScores(): Promise<number> {
       let accepted = 0;
       for (const entry of readQueue()) {
         try {
-          const res = await submitScore(entry.userCode, entry.score, entry.maxFloor, entry.maxCombo, []);
+          const res = await submitScore(entry.userCode, entry.runToken, entry.score, entry.maxFloor, entry.maxCombo, []);
           if (res.success) {
             removePendingScore(entry.id);
             accepted += 1;

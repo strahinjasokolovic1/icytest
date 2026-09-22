@@ -7,9 +7,22 @@ import { Viewport } from './components/Viewport';
 import { useFitViewport } from './lib/useFitViewport';
 import { GameOverModal } from './components/GameOverModal';
 import { User } from './types';
-import { fetchLeaderboard, fetchUserByCode } from './lib/gameClient';
+import { fetchLeaderboard, fetchUserByCode, startGameRun } from './lib/gameClient';
 import { flushPendingScores } from './lib/pendingScore';
 import { hasSupabaseConfig } from './lib/supabaseClient';
+import { setSessionToken } from './lib/session';
+
+const GLOBAL_TOP_CACHE_MS = 10_000;
+let globalTopCache: { data: Awaited<ReturnType<typeof fetchLeaderboard>>; expiresAt: number } | null = null;
+
+async function fetchLeaderboardCached() {
+  if (globalTopCache && globalTopCache.expiresAt > Date.now()) {
+    return globalTopCache.data;
+  }
+  const data = await fetchLeaderboard();
+  globalTopCache = { data, expiresAt: Date.now() + GLOBAL_TOP_CACHE_MS };
+  return data;
+}
 
 const DEV_GUEST: User = {
   id: 'dev-guest',
@@ -44,6 +57,11 @@ export default function App() {
   const [isGameActive, setIsGameActive] = useState(devPlay);
   const [gameSessionKey, setGameSessionKey] = useState(0);
 
+  // Per-run anti-cheat token: fetched before a run is allowed to start (see beginRun).
+  const [runToken, setRunToken] = useState<string | null>(null);
+  const [startingRun, setStartingRun] = useState(false);
+  const [runStartError, setRunStartError] = useState<string | null>(null);
+
   // Game over state
   const [gameOverStats, setGameOverStats] = useState<{
     score: number;
@@ -72,7 +90,7 @@ export default function App() {
   // Fetch top global score
   const fetchGlobalTop = useCallback(async () => {
     try {
-      const data = await fetchLeaderboard();
+      const data = await fetchLeaderboardCached();
       if (data.leaderboard.length > 0) {
         const top = data.leaderboard[0];
         setGlobalTopScore(top.highScore);
@@ -114,16 +132,39 @@ export default function App() {
 
   const handleLogout = () => {
     localStorage.removeItem('icy_tower_user_code');
+    setSessionToken(null);
     setUser(null);
     setUserRank(null);
   };
 
-  // Start a fresh climb, from the main menu or from the game over modal
-  const startRun = () => {
-    setGameOverStats(null);
-    setGameSessionKey((k) => k + 1);
-    setIsGameActive(true);
-  };
+  // Starts a run from the main menu or the game-over modal. A run token is
+  // required (see game-api's anti-cheat design): without one, submit-score
+  // has nothing to check, so a failed fetch blocks the run rather than
+  // silently starting it — a soft fallback would be a standing bypass, not
+  // a degradation limited to real network problems.
+  const beginRun = useCallback(async () => {
+    if (!user || startingRun) return;
+    setStartingRun(true);
+    setRunStartError(null);
+    try {
+      let result;
+      try {
+        result = await startGameRun(user.userCode);
+      } catch {
+        // One quiet retry for a transient blip before surfacing an error.
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        result = await startGameRun(user.userCode);
+      }
+      setRunToken(result.runToken);
+      setGameOverStats(null);
+      setGameSessionKey((k) => k + 1);
+      setIsGameActive(true);
+    } catch {
+      setRunStartError('Nije moguće započeti partiju. Proverite konekciju i pokušajte ponovo.');
+    } finally {
+      setStartingRun(false);
+    }
+  }, [user, startingRun]);
 
   // Game ended
   const handleGameOver = (score: number, maxFloor: number, maxCombo: number) => {
@@ -220,11 +261,16 @@ export default function App() {
           >
             {/* Left Column: Start Game Hero Launcher */}
             <div className={fit.scaled ? 'w-[62%] min-h-0' : 'shrink-0'}>
+              {runStartError && (
+                <div className="mb-3 bg-s2s-error text-white border-[3px] border-s2s-ink p-3 text-xs font-body font-bold text-center">
+                  {runStartError}
+                </div>
+              )}
               <UserProfileCard
                 user={user}
                 rank={userRank}
                 onLogout={handleLogout}
-                onPlay={startRun}
+                onPlay={beginRun}
                 onUserUpdated={(updatedUser) => {
                   setUser(updatedUser);
                   fetchGlobalTop();
@@ -242,13 +288,14 @@ export default function App() {
       </main>
 
       {/* Game Over Modal (With Menu and Repeat buttons) */}
-      {gameOverStats && (
+      {gameOverStats && runToken && (
         <GameOverModal
           score={gameOverStats.score}
           maxFloor={gameOverStats.maxFloor}
           maxCombo={gameOverStats.maxCombo}
           user={user}
-          onRetry={startRun}
+          runToken={runToken}
+          onRetry={beginRun}
           onGoToMenu={handleReturnToMenu}
           onScoreSubmitted={handleScoreSubmitted}
         />
