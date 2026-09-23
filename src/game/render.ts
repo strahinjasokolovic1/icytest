@@ -243,11 +243,19 @@ export function drawPlatforms(
     const pulse = Math.sin(time * 0.008 + (plat.pulsePhase || 0)) * 0.5 + 0.5;
     const crumblingBlink = plat.isCrumbling && Math.floor(plat.crumbleTimer / 4) % 2 === 0;
 
+    const idleLeft = GAME.PLATFORM.manualIdleLifetime - plat.standTime;
+
     ctx.save();
     if (plat.isCrumbling) {
       ctx.globalAlpha = crumblingBlink ? 0.35 : 0.9;
     } else if (plat.vanishTimer !== undefined) {
       ctx.globalAlpha = Math.floor(plat.vanishTimer * 30) % 2 === 0 ? 0.45 : 0.9;
+    } else if (plat.standTime > 0 && idleLeft <= GAME.PLATFORM.manualIdleWarning) {
+      ctx.globalAlpha = reducedMotion
+        ? 0.55
+        : Math.floor(plat.standTime * 12) % 2 === 0
+          ? 0.45
+          : 0.95;
     }
 
     if (!drawPlatform(ctx, plat.type, plat.x, plat.y, plat.width)) {

@@ -38,6 +38,7 @@ export interface Platform {
   landCount: number;
   isCrumbling: boolean;
   crumbleTimer: number;
+  standTime: number;
 }
 
 export interface ComboState {

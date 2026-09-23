@@ -74,10 +74,10 @@ export function applyJump(player: PlayerState, withFlip: boolean) {
   const predictedFloors = Math.floor(
     (player.vy * player.vy) / (2 * GAME.PLAYER.gravity) / avgGap
   );
-  if (withFlip && predictedFloors >= 4) {
+  if (withFlip && predictedFloors >= 3) {
     player.isFlipping = true;
-    player.flipRate = predictedFloors >= 8 ? GAME.VISUAL.flipDegFast : GAME.VISUAL.flipDegPerFrame;
-    player.glowTier = predictedFloors >= 8 ? 2 : 1;
+    player.flipRate = predictedFloors >= 4 ? GAME.VISUAL.flipDegFast : GAME.VISUAL.flipDegPerFrame;
+    player.glowTier = predictedFloors >= 4 ? 2 : 1;
   } else {
     player.isFlipping = false;
     player.rotation = 0;
@@ -85,7 +85,7 @@ export function applyJump(player: PlayerState, withFlip: boolean) {
     player.glowTier = 0;
   }
 
-  return { speedAbs, superJump: predictedFloors >= 4 };
+  return { speedAbs, superJump: predictedFloors >= 3 };
 }
 
 export function updateFlip(player: PlayerState, dt: number) {

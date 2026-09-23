@@ -31,6 +31,7 @@ export const GAME = {
     airFriction: 0.18 * 3600,
     gravity: 0.5 * 3600,
     jumpVelocity: -12.3 * 60,
+    maxJumpHeight: TILE_SIZE * 15,
     jumpBoostK: 0.5,
     jumpSuperK: 0.05 / 60,
     jumpBufferTime: 0.12,
@@ -62,6 +63,10 @@ export const GAME = {
     // farm wall-bounce combo on it forever (the server bounds combo by floor climbed).
     groundLifetime: 15,
     normalMaxLands: 3,
+    // Sa isključenim autojumpom pravilo `normalMaxLands` se nikad ne aktivira (igrač koji ne
+    // skače sleti na tile samo jednom), pa tile umire i posle ovoliko sekundi stajanja na njemu.
+    manualIdleLifetime: 4,
+    manualIdleWarning: 1,
     vanishDelay: 0.3,
   },
   CAMERA: {
@@ -72,14 +77,16 @@ export const GAME = {
     increaseRate: 1 / 90,
   },
   ROCKET: {
-    duration: 0.54,
+    // Flight + coast ≈ TILE_SIZE * 42 (1344px) total climb.
+    duration: 0.751,
     speed: -20.5 * 60,
     launchSpeed: -23.5 * 60,
     maxSpeed: 11.5 * 60,
     score: 2000,
   },
   SPRING: {
-    velocity: -17.8 * 60,
+    bonusHeight: TILE_SIZE * 8,
+    strongHeight: TILE_SIZE * 20,
   },
   VISUAL: {
     flipDegPerFrame: 18,
@@ -89,13 +96,20 @@ export const GAME = {
 } as const;
 
 export function jumpImpulse(speedAbs: number): number {
-  const { jumpVelocity, jumpBoostK, jumpSuperK } = GAME.PLAYER;
-  return jumpVelocity - (jumpBoostK * speedAbs + jumpSuperK * speedAbs * speedAbs);
+  const { jumpVelocity, jumpBoostK, jumpSuperK, gravity, maxJumpHeight } = GAME.PLAYER;
+  const v = jumpVelocity - (jumpBoostK * speedAbs + jumpSuperK * speedAbs * speedAbs);
+  // Velocities are negative (up), so max() picks the slower launch.
+  return Math.max(v, -Math.sqrt(2 * gravity * maxJumpHeight));
 }
 
 export function jumpHeightForSpeed(speedAbs: number): number {
   const v = Math.abs(jumpImpulse(speedAbs));
   return (v * v) / (2 * GAME.PLAYER.gravity);
+}
+
+export function springImpulse(speedAbs: number): number {
+  const height = jumpHeightForSpeed(speedAbs) + GAME.SPRING.bonusHeight;
+  return -Math.sqrt(2 * GAME.PLAYER.gravity * height);
 }
 
 export function difficulty01(floor: number): number {

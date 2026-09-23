@@ -4,6 +4,7 @@ import {
   LIQUID_HEIGHT,
   PLAYER_SIZE,
   jumpImpulse,
+  springImpulse,
 } from './config';
 import { updateCamera } from './camera';
 import { comboGaugeValue, emptyCombo, tickCombo } from './combo';
@@ -163,6 +164,20 @@ export class GameWorld {
           if (landed.vanishTimer <= 0) this.vanishPlatform(landed);
         }
       }
+      // Without autojump the `normalMaxLands` rule above never fires (a player who doesn't
+      // jump only lands once), so idle standing on a tile counts down to the same crumble.
+      if (
+        !input.autoJump &&
+        this.player.isGrounded &&
+        landed.type === 'normal' &&
+        landed.floor !== 0 &&
+        !landed.isCrumbling
+      ) {
+        landed.standTime += dt;
+        if (landed.standTime >= GAME.PLATFORM.manualIdleLifetime) {
+          this.crumbleFloorAndBelow(landed);
+        }
+      }
     } else {
       this.restingPlat = null;
     }
@@ -243,13 +258,7 @@ export class GameWorld {
     if (plat.type === 'normal' && plat.floor !== 0) {
       plat.landCount += 1;
       if (plat.landCount >= GAME.PLATFORM.normalMaxLands && !plat.isCrumbling) {
-        this.queue.push({ type: 'platformBreak' });
-        for (const below of this.platforms) {
-          if (below.floor <= plat.floor && !below.isCrumbling) {
-            below.isCrumbling = true;
-            below.crumbleTimer = GAME.PLATFORM.crumbleDuration;
-          }
-        }
+        this.crumbleFloorAndBelow(plat);
       }
     }
 
@@ -266,16 +275,28 @@ export class GameWorld {
     }
 
     if (plat.type === 'spring') {
-      this.player.vy = GAME.SPRING.velocity;
+      this.player.vy = springImpulse(Math.abs(this.player.vx));
       this.player.isGrounded = false;
+      const strong =
+        (this.player.vy * this.player.vy) / (2 * GAME.PLAYER.gravity) >= GAME.SPRING.strongHeight;
       this.player.isFlipping = true;
-      this.player.flipRate = GAME.VISUAL.flipDegPerFrame;
-      this.player.glowTier = 1;
+      this.player.flipRate = strong ? GAME.VISUAL.flipDegFast : GAME.VISUAL.flipDegPerFrame;
+      this.player.glowTier = strong ? 2 : 1;
       this.queue.push({ type: 'spring', x: this.player.x + this.player.width / 2, y: plat.y });
       return true;
     }
 
     return false;
+  }
+
+  private crumbleFloorAndBelow(plat: Platform) {
+    this.queue.push({ type: 'platformBreak' });
+    for (const below of this.platforms) {
+      if (below.floor <= plat.floor && !below.isCrumbling) {
+        below.isCrumbling = true;
+        below.crumbleTimer = GAME.PLATFORM.crumbleDuration;
+      }
+    }
   }
 
   private vanishPlatform(plat: Platform) {

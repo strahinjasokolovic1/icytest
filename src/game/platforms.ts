@@ -192,6 +192,7 @@ export function createFloorPlatform(floor: number, prev?: Platform | null): Plat
     landCount: 0,
     isCrumbling: false,
     crumbleTimer: GAME.PLATFORM.crumbleDuration,
+    standTime: 0,
   };
 }
 
@@ -210,6 +211,7 @@ export function createGroundPlatform(): Platform {
     landCount: 0,
     isCrumbling: false,
     crumbleTimer: -1,
+    standTime: 0,
   };
 }
 

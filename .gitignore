@@ -6,3 +6,8 @@ coverage/
 *.log
 .env*
 
+.claude/
+supabase/
+game-api-fixed.txt
+submit-game-score-fixed.sql
+
