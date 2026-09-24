@@ -22,17 +22,26 @@ export class GameApiError extends Error {
 }
 
 /**
- * `withSession` attaches the stored session token so the server can resolve identity
- * from it instead of the raw access code. On a 401 (expired/invalid token) the token
- * is cleared and the call is retried once with the raw access code already in `payload`.
+ * `withSession` attaches the stored session token; the raw access code is never
+ * sent on these calls. When there is no token yet, or the server answers 401
+ * (expired/invalid token), the client logs in again with the saved code to get a
+ * fresh token and retries once. The code itself only ever goes to `login`.
  */
 async function invokeGameApi<T>(
   action: string,
   payload: Record<string, unknown> = {},
-  withSession = false
+  withSession = false,
+  reauthed = false
 ): Promise<T> {
+  const userCode = typeof payload.userCode === 'string' ? payload.userCode : null;
+
+  if (withSession && !getSessionToken() && userCode && !reauthed) {
+    await loginWithCode(userCode);
+  }
+
+  const { userCode: _omit, ...rest } = payload;
   const body = withSession
-    ? { action, ...payload, sessionToken: getSessionToken() ?? undefined }
+    ? { action, ...rest, sessionToken: getSessionToken() ?? undefined }
     : { action, ...payload };
 
   const { data, error } = await getSupabase().functions.invoke('game-api', { body });
@@ -53,9 +62,10 @@ async function invokeGameApi<T>(
         response.status,
         retryAfterMs
       );
-      if (withSession && response.status === 401) {
+      if (withSession && response.status === 401 && userCode && !reauthed) {
         setSessionToken(null);
-        return invokeGameApi<T>(action, payload, false);
+        await loginWithCode(userCode);
+        return invokeGameApi<T>(action, payload, true, true);
       }
       throw gameApiError;
     }
