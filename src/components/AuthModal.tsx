@@ -7,6 +7,14 @@ import { SkinPicker } from './SkinPicker';
 import { Brand } from './Brand';
 import { KeyRound, Shield, CheckCircle2, RefreshCw, ArrowRight, UserRound } from 'lucide-react';
 
+/** Extra lightning decor, anchored to the screen edges like the original two (never over the form). */
+const AUTH_DECOR: { file: string; className: string }[] = [
+  { file: 'lightning-top.svg', className: 'right-[6%] top-0 w-20 sm:w-36' },
+  { file: 'lightning-bottom.svg', className: 'left-[5%] bottom-0 w-24 sm:w-40' },
+  { file: 'lightning-side-r.svg', className: 'right-0 top-[42%] w-16 sm:w-28 hidden sm:block' },
+  { file: 'lightning-side-l.svg', className: 'left-0 top-[58%] w-14 sm:w-24 hidden sm:block' },
+];
+
 interface AuthModalProps {
   onSuccess: (user: User) => void;
 }
@@ -103,6 +111,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
         aria-hidden
         className="absolute right-0 bottom-0 w-20 sm:w-36 pointer-events-none"
       />
+      {AUTH_DECOR.map(({ file, className }) => (
+        <img
+          key={className}
+          src={`${import.meta.env.BASE_URL}decor/${file}`}
+          alt=""
+          aria-hidden
+          className={`absolute pointer-events-none ${className}`}
+        />
+      ))}
 
       <div className="s2s-plate s2s-plate--torn s2s-plate--lg w-full max-w-md relative z-10 animate-fade-in my-auto">
         <div className="s2s-plate-in p-6 sm:p-8 text-s2s-ink">

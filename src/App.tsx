@@ -231,7 +231,15 @@ export default function App() {
           <div className="border-b-[3px] border-s2s-ink">
             <div className={`max-w-[1000px] mx-auto px-4 flex items-center justify-between ${fit.scaled ? 'py-3' : 'py-2'}`}>
               <img src={`${import.meta.env.BASE_URL}branding/fonis.svg`} alt="FONIS" className={`${fit.scaled ? 'h-14' : 'h-10'} w-auto object-contain`} />
-              <img src={`${import.meta.env.BASE_URL}branding/s2s.svg`} alt="S2S" className={`${fit.scaled ? 'h-16' : 'h-12'} w-auto object-contain`} />
+              <a
+                href="https://s2s.fonis.rs"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="S2S sajt"
+                className="s2s-focus transition-transform duration-200 hover:-translate-y-0.5 hover:rotate-[-3deg]"
+              >
+                <img src={`${import.meta.env.BASE_URL}branding/s2s.svg`} alt="S2S" className={`${fit.scaled ? 'h-16' : 'h-12'} w-auto object-contain`} />
+              </a>
             </div>
           </div>
         </header>
