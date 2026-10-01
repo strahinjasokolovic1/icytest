@@ -21,6 +21,17 @@ export class GameApiError extends Error {
   }
 }
 
+// Poruke biblioteke (npr. "Failed to send a request to the Edge Function") su na
+// engleskom i ne kažu igraču šta da uradi, pa se ne prikazuju direktno.
+const OFFLINE_MESSAGE = 'Nema internet konekcije. Proverite vezu i pokušajte ponovo.';
+const UNREACHABLE_MESSAGE = 'Server trenutno nije dostupan. Pokušajte ponovo za par trenutaka.';
+const SERVER_ERROR_MESSAGE = 'Greška pri pozivu servera. Pokušajte ponovo.';
+
+const networkErrorMessage = () =>
+  typeof navigator !== 'undefined' && navigator.onLine === false
+    ? OFFLINE_MESSAGE
+    : UNREACHABLE_MESSAGE;
+
 /**
  * `withSession` attaches the stored session token; the raw access code is never
  * sent on these calls. When there is no token yet, or the server answers 401
@@ -53,12 +64,12 @@ async function invokeGameApi<T>(
       try {
         serverMessage = ((await response.json()) as { error?: string }).error ?? '';
       } catch {
-        // Body was not JSON; fall back to the client error message.
+        // Telo odgovora nije JSON; prikazuje se opšta poruka na srpskom.
       }
       const retryAfterHeader = response.headers.get('Retry-After');
       const retryAfterMs = retryAfterHeader ? Number(retryAfterHeader) * 1000 : undefined;
       const gameApiError = new GameApiError(
-        serverMessage || error.message || 'Greška pri pozivu servera.',
+        serverMessage || SERVER_ERROR_MESSAGE,
         response.status,
         retryAfterMs
       );
@@ -69,7 +80,8 @@ async function invokeGameApi<T>(
       }
       throw gameApiError;
     }
-    throw new GameApiError(error.message || 'Greška pri pozivu servera.', 0);
+    // Odgovor nije ni stigao (nema mreže, timeout, blokiran zahtev).
+    throw new GameApiError(networkErrorMessage(), 0);
   }
 
   return data as T;
