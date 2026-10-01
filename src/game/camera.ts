@@ -2,7 +2,7 @@ import { GAME } from './config';
 import type { PlayerState } from './types';
 
 export function updateCamera(cameraY: number, player: PlayerState, viewHeight: number) {
-  const followY = player.y - viewHeight * GAME.CAMERA.followThreshold;
+  const followY = player.y - (viewHeight - GAME.CAMERA.bottomOffset);
   const target = Math.min(0, followY);
   if (target < cameraY) {
     return cameraY + (target - cameraY) * GAME.CAMERA.followSpeed;

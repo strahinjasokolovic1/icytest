@@ -65,6 +65,10 @@ export function resolveWallCollision(
   }
 
   const repeatHit = player.lastScoredWallSide === side;
+  // World Y grows downward, so climbing means a smaller y.
+  const climbed =
+    combo.anchorY === null || player.y <= combo.anchorY - GAME.COMBO.minClimbPerHit;
+  const scoredHit = !repeatHit && climbed;
 
   const bounceDir = hitLeft ? 1 : -1;
   if (repeatHit) {
@@ -86,8 +90,10 @@ export function resolveWallCollision(
   player.lastScoredWallSide = side;
   player.wallHitCooldown = GAME.WALL.hitCooldown;
 
-  const { score, count } = repeatHit ? applyRepeatWallHit(combo) : applyWallHitCombo(combo);
-  const label = repeatHit ? '' : evaluateComboText(count);
+  const { score, count } = scoredHit
+    ? applyWallHitCombo(combo, player.y)
+    : applyRepeatWallHit(combo);
+  const label = scoredHit ? evaluateComboText(count) : '';
   events.push({
     type: 'wallHit',
     side,
@@ -96,7 +102,7 @@ export function resolveWallCollision(
     comboCount: count,
     scoreAdded: score,
     label,
-    scored: !repeatHit,
+    scored: scoredHit,
   });
   return score;
 }

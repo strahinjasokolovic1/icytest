@@ -97,12 +97,12 @@ function clampPlayableX(x: number, width: number, prev: Platform | null, floor: 
 }
 
 // Minimum horizontal distance between a tile and the one below it: at least the
-// player's width for the first floors (no auto-jumping up through them), and
-// just "not overlapping" after that.
+// player's width for the first floors (no auto-jumping up through them), and one
+// tile after that, so consecutive floors never form an adjacent staircase.
 const NO_OVERLAP_FLOORS = 10;
 
 function minGapForFloor(floor: number) {
-  return floor <= NO_OVERLAP_FLOORS ? PLAYER_SIZE : 0;
+  return floor <= NO_OVERLAP_FLOORS ? PLAYER_SIZE : TILE_SIZE;
 }
 
 // x is picked from the free space beside prev, leaving room for the next tile too.
@@ -164,7 +164,7 @@ export function createFloorPlatform(floor: number, prev?: Platform | null): Plat
   const y = prev && floor > 0 ? prev.y - gap : GROUND_Y;
 
   let x: number;
-  if (floor <= 14) {
+  if (floor <= 6) {
     const band = Math.max(8, Math.floor((maxX - PLAY_LEFT) * 0.38));
     x = floor % 2 === 1
       ? PLAY_LEFT + Math.floor(Math.random() * band)

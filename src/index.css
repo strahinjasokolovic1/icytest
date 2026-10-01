@@ -120,6 +120,17 @@
     transition: background-color 140ms ease, box-shadow 140ms ease;
   }
   .s2s-field::placeholder { color: rgba(0, 0, 0, 0.4); }
+  /* Polje za pristupni kod: isti font kao natpis "PRISTUPNI KOD" (Jost Black).
+     .s2s-field gore postavlja Figtree, a Tailwind font-display ga ne pregazi. */
+  .s2s-field.s2s-field--code {
+    font-family: var(--font-display);
+    font-weight: 900;
+  }
+  .s2s-field.s2s-field--code::placeholder {
+    font-family: var(--font-display);
+    font-weight: 900;
+    letter-spacing: 0.025em;
+  }
   .s2s-field:focus {
     outline: none;
     background: var(--color-s2s-paper);

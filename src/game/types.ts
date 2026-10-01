@@ -46,6 +46,8 @@ export interface ComboState {
   best: number;
   timer: number;
   timeout: number;
+  /** Player Y at the last scored wall hit; the next hit must be this much higher to count. */
+  anchorY: number | null;
 }
 
 export interface InputState {

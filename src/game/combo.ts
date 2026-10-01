@@ -7,6 +7,7 @@ export function emptyCombo(): ComboState {
     best: 0,
     timer: 0,
     timeout: GAME.COMBO.timeout,
+    anchorY: null,
   };
 }
 
@@ -21,10 +22,12 @@ export function tickCombo(combo: ComboState, dt: number) {
 
   combo.count = 0;
   combo.timer = 0;
+  combo.anchorY = null;
 }
 
-export function applyWallHitCombo(combo: ComboState) {
+export function applyWallHitCombo(combo: ComboState, y: number) {
   combo.count += 1;
+  combo.anchorY = y;
   combo.timer = GAME.COMBO.timeout;
   combo.timeout = GAME.COMBO.timeout;
   if (combo.count > combo.best) {
@@ -36,7 +39,8 @@ export function applyWallHitCombo(combo: ComboState) {
   };
 }
 
-// Repeat hit on the same wall: combo stays as is and the timer keeps running.
+// Repeat hit on the same wall, or a hit without enough climb: combo stays as is and
+// the timer keeps running.
 export function applyRepeatWallHit(combo: ComboState) {
   return { count: combo.count, score: 0 };
 }

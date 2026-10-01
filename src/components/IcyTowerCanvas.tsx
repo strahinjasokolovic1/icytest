@@ -17,6 +17,7 @@ import {
   CANVAS_WIDTH,
   FIXED_DT,
   GAME,
+  MAX_CANVAS_HEIGHT,
   MAX_PHYSICS_STEPS,
   WALL_THICKNESS,
   GameWorld,
@@ -221,7 +222,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       let nextHeight = CANVAS_HEIGHT;
       // Phones are taller than 3:4 — grow the world view so the canvas fills the screen.
       if (!isDesktopRef.current && displayAspect < baseAspect) {
-        nextHeight = Math.round(CANVAS_WIDTH / displayAspect);
+        nextHeight = Math.min(MAX_CANVAS_HEIGHT, Math.round(CANVAS_WIDTH / displayAspect));
       }
       canvas.width = CANVAS_WIDTH;
       canvas.height = nextHeight;
@@ -594,7 +595,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
           className={
             isDesktop
               ? 'h-full w-auto max-w-full object-contain block'
-              : 'w-full h-full object-fill block'
+              : 'w-full h-full object-contain block'
           }
         />
 
