@@ -1,11 +1,14 @@
 import {
+  FIXED_DT,
   GAME,
   GROUND_Y,
   LIQUID_HEIGHT,
   PLAYER_SIZE,
+  SIM_VIEW,
   jumpImpulse,
   springImpulse,
 } from './config';
+import { makeRng, type Rng } from './rng';
 import { updateCamera } from './camera';
 import { comboGaugeValue, emptyCombo, tickCombo } from './combo';
 import { resolvePlatformLandings, resolveWallCollision } from './collision';
@@ -25,7 +28,6 @@ import type {
   InputState,
   PlayerState,
   Platform,
-  WorldView,
 } from './types';
 
 function emptyGauge(): ComboGauge {
@@ -82,15 +84,18 @@ export class GameWorld {
   private jumpBuffer = 0;
   private prevJumpHeld = false;
   private queue = createEventQueue();
+  private rng: Rng = makeRng(0);
 
   constructor(avatar = 'default') {
     this.avatar = avatar;
     this.player = createPlayer(avatar, true);
   }
 
-  reset(opts: { avatar?: string; desktopStart: boolean }) {
+  /** `seed` decides the platform layout; the server issues it per run (see start-run). */
+  reset(opts: { avatar?: string; desktopStart: boolean; seed: number }) {
     this.avatar = opts.avatar || this.avatar;
-    this.platforms = spawnInitialPlatforms();
+    this.rng = makeRng(opts.seed);
+    this.platforms = spawnInitialPlatforms(this.rng);
     this.nextFloor = GAME.PLATFORM.generationDistance + 1;
     this.player = createPlayer(this.avatar, opts.desktopStart);
     this.cameraY = 0;
@@ -113,7 +118,14 @@ export class GameWorld {
     this.player.avatar = avatar;
   }
 
-  step(input: InputState, dt: number, view: WorldView): GameEvent[] {
+  /**
+   * Advances the world by exactly one fixed step. Deliberately takes no dt or view
+   * size: both are constants (FIXED_DT, SIM_VIEW), so a run depends only on the seed,
+   * the start mode and the inputs, which is what the server replays.
+   */
+  step(input: InputState): GameEvent[] {
+    const dt = FIXED_DT;
+    const view = SIM_VIEW;
     this.queue.drain();
     this.timeElapsed += dt;
 
@@ -195,7 +207,7 @@ export class GameWorld {
 
     this.syncComboGauge();
 
-    this.nextFloor = ensurePlatformsAhead(this.platforms, this.player, this.nextFloor);
+    this.nextFloor = ensurePlatformsAhead(this.platforms, this.player, this.nextFloor, this.rng);
     this.cameraY = updateCamera(this.cameraY, this.player, view.height);
 
     const liquidTopWorld = this.cameraY + view.height - LIQUID_HEIGHT;

@@ -10,6 +10,7 @@ import {
   jumpHeightForSpeed,
 } from './config';
 import type { Platform, PlatformType, PlayerState } from './types';
+import type { Rng } from './rng';
 
 function intervalOverlap(aX: number, aW: number, bX: number, bW: number) {
   return Math.min(aX + aW, bX + bW) - Math.max(aX, bX);
@@ -34,10 +35,10 @@ function platformWidthForFloor(floor: number) {
   return { tiles, width: tiles * TILE_SIZE };
 }
 
-function verticalGapForFloor(floor: number) {
+function verticalGapForFloor(floor: number, rng: Rng) {
   const d = difficulty01(floor);
   const base = lerp(GAME.PLATFORM.minVerticalGap, GAME.PLATFORM.maxVerticalGap, d);
-  const jitter = (Math.random() - 0.5) * 16;
+  const jitter = (rng() - 0.5) * 16;
   const reachable = jumpHeightForSpeed(GAME.PLAYER.maxSpeed * (0.38 + d * 0.42)) * 0.9;
   return clamp(
     base + jitter,
@@ -46,8 +47,8 @@ function verticalGapForFloor(floor: number) {
   );
 }
 
-function pickPlatformType(floor: number): PlatformType {
-  const rand = Math.random();
+function pickPlatformType(floor: number, rng: Rng): PlatformType {
+  const rand = rng();
   if (floor > 8 && rand < 0.015) return 'rocket';
   if (floor > 3 && rand >= 0.038 && rand < 0.18) return 'spring';
   if (floor > 5 && rand >= 0.18 && rand < 0.36) return 'vanishing';
@@ -106,7 +107,7 @@ function minGapForFloor(floor: number) {
 }
 
 // x is picked from the free space beside prev, leaving room for the next tile too.
-function placeWithGap(x: number, width: number, prev: Platform, floor: number) {
+function placeWithGap(x: number, width: number, prev: Platform, floor: number, rng: Rng) {
   const onGround = prev.floor <= 0;
   const gap = onGround ? 0 : minGapForFloor(floor);
   const maxX = PLAY_RIGHT - width;
@@ -146,7 +147,7 @@ function placeWithGap(x: number, width: number, prev: Platform, floor: number) {
     if (spans.length === 0) continue;
     // Any spot in the free space is fine (0px gap or more), so pick one at random.
     const total = spans.reduce((sum, [lo, hi]) => sum + (hi - lo + 1), 0);
-    let pick = Math.random() * total;
+    let pick = rng() * total;
     for (const [lo, hi] of spans) {
       const len = hi - lo + 1;
       if (pick < len) return Math.floor(lo + pick);
@@ -157,28 +158,28 @@ function placeWithGap(x: number, width: number, prev: Platform, floor: number) {
   return x;
 }
 
-export function createFloorPlatform(floor: number, prev?: Platform | null): Platform {
+export function createFloorPlatform(floor: number, rng: Rng, prev?: Platform | null): Platform {
   const { tiles, width } = platformWidthForFloor(floor);
   const maxX = PLAY_RIGHT - width;
-  const gap = verticalGapForFloor(floor);
+  const gap = verticalGapForFloor(floor, rng);
   const y = prev && floor > 0 ? prev.y - gap : GROUND_Y;
 
   let x: number;
   if (floor <= 6) {
     const band = Math.max(8, Math.floor((maxX - PLAY_LEFT) * 0.38));
     x = floor % 2 === 1
-      ? PLAY_LEFT + Math.floor(Math.random() * band)
-      : maxX - Math.floor(Math.random() * band);
+      ? PLAY_LEFT + Math.floor(rng() * band)
+      : maxX - Math.floor(rng() * band);
   } else if (prev) {
     const shift = lerp(GAME.PLATFORM.minHorizontalGap, GAME.PLATFORM.maxHorizontalShift, difficulty01(floor));
-    const dir = Math.random() < 0.5 ? -1 : 1;
-    x = prev.x + dir * (GAME.PLATFORM.minHorizontalGap + Math.random() * shift);
+    const dir = rng() < 0.5 ? -1 : 1;
+    x = prev.x + dir * (GAME.PLATFORM.minHorizontalGap + rng() * shift);
   } else {
-    x = PLAY_LEFT + Math.random() * Math.max(8, maxX - PLAY_LEFT);
+    x = PLAY_LEFT + rng() * Math.max(8, maxX - PLAY_LEFT);
   }
 
   x = clampPlayableX(x, width, prev ?? null, floor);
-  if (prev) x = placeWithGap(x, width, prev, floor);
+  if (prev) x = placeWithGap(x, width, prev, floor, rng);
 
   return {
     floor,
@@ -187,8 +188,10 @@ export function createFloorPlatform(floor: number, prev?: Platform | null): Plat
     width,
     height: TILE_SIZE,
     tiles,
-    type: pickPlatformType(floor),
-    pulsePhase: Math.random() * Math.PI * 2,
+    type: pickPlatformType(floor, rng),
+    // Visual only. Derived from the floor instead of drawn from rng, so a change to the
+    // visuals can never shift the platform layout (and break replays).
+    pulsePhase: (floor * 2.39996) % (Math.PI * 2),
     landCount: 0,
     isCrumbling: false,
     crumbleTimer: GAME.PLATFORM.crumbleDuration,
@@ -215,21 +218,26 @@ export function createGroundPlatform(): Platform {
   };
 }
 
-export function spawnInitialPlatforms() {
+export function spawnInitialPlatforms(rng: Rng) {
   const plats: Platform[] = [createGroundPlatform()];
   for (let f = 1; f <= GAME.PLATFORM.generationDistance; f++) {
-    plats.push(createFloorPlatform(f, plats[plats.length - 1]));
+    plats.push(createFloorPlatform(f, rng, plats[plats.length - 1]));
   }
   return plats;
 }
 
-export function ensurePlatformsAhead(platforms: Platform[], player: PlayerState, nextFloor: number) {
+export function ensurePlatformsAhead(
+  platforms: Platform[],
+  player: PlayerState,
+  nextFloor: number,
+  rng: Rng
+) {
   const avgGap = (GAME.PLATFORM.minVerticalGap + GAME.PLATFORM.maxVerticalGap) / 2;
   const playerFloorEst = Math.max(0, Math.round((GROUND_Y - player.y) / avgGap));
   let floor = nextFloor;
   while (floor <= playerFloorEst + GAME.PLATFORM.generationDistance) {
     const prev = platforms.find((p) => p.floor === floor - 1) ?? platforms[platforms.length - 1] ?? null;
-    platforms.push(createFloorPlatform(floor, prev));
+    platforms.push(createFloorPlatform(floor, rng, prev));
     floor += 1;
   }
   return floor;

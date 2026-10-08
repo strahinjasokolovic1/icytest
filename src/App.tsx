@@ -11,6 +11,7 @@ import { fetchLeaderboard, fetchUserByCode, startGameRun } from './lib/gameClien
 import { flushPendingScores } from './lib/pendingScore';
 import { hasSupabaseConfig } from './lib/supabaseClient';
 import { setSessionToken } from './lib/session';
+import { randomSeed, type RunRecording } from './game';
 
 const GLOBAL_TOP_CACHE_MS = 10_000;
 let globalTopCache: { data: Awaited<ReturnType<typeof fetchLeaderboard>>; expiresAt: number } | null = null;
@@ -59,6 +60,8 @@ export default function App() {
 
   // Per-run anti-cheat token: fetched before a run is allowed to start (see beginRun).
   const [runToken, setRunToken] = useState<string | null>(null);
+  // Platform seed for the current run (signed into runToken by the server).
+  const [runSeed, setRunSeed] = useState<number>(() => randomSeed());
   const [startingRun, setStartingRun] = useState(false);
   const [runStartError, setRunStartError] = useState<string | null>(null);
 
@@ -67,6 +70,7 @@ export default function App() {
     score: number;
     maxFloor: number;
     maxCombo: number;
+    recording: RunRecording;
   } | null>(null);
 
   // Refresh user data from backend
@@ -143,6 +147,14 @@ export default function App() {
   // silently starting it — a soft fallback would be a standing bypass, not
   // a degradation limited to real network problems.
   const beginRun = useCallback(async () => {
+    if (devPlay) {
+      // Local dev play: nothing is submitted, so any seed will do.
+      setRunSeed(randomSeed());
+      setGameOverStats(null);
+      setGameSessionKey((k) => k + 1);
+      setIsGameActive(true);
+      return;
+    }
     if (!user || startingRun) return;
     setStartingRun(true);
     setRunStartError(null);
@@ -156,6 +168,7 @@ export default function App() {
         result = await startGameRun(user.userCode);
       }
       setRunToken(result.runToken);
+      setRunSeed(result.seed);
       setGameOverStats(null);
       setGameSessionKey((k) => k + 1);
       setIsGameActive(true);
@@ -164,11 +177,11 @@ export default function App() {
     } finally {
       setStartingRun(false);
     }
-  }, [user, startingRun]);
+  }, [devPlay, user, startingRun]);
 
   // Game ended
-  const handleGameOver = (score: number, maxFloor: number, maxCombo: number) => {
-    setGameOverStats({ score, maxFloor, maxCombo });
+  const handleGameOver = (score: number, maxFloor: number, maxCombo: number, recording: RunRecording) => {
+    setGameOverStats({ score, maxFloor, maxCombo, recording });
   };
 
   // Return to main menu
@@ -256,8 +269,10 @@ export default function App() {
               globalTopScore={globalTopScore}
               globalTopUser={globalTopUser}
               autoStart={true}
+              seed={runSeed}
               onGameOver={handleGameOver}
               onExitToMenu={handleReturnToMenu}
+              onRestartRequest={beginRun}
             />
           </div>
         ) : (
@@ -303,6 +318,7 @@ export default function App() {
           maxCombo={gameOverStats.maxCombo}
           user={user}
           runToken={runToken}
+          recording={gameOverStats.recording}
           onRetry={beginRun}
           onGoToMenu={handleReturnToMenu}
           onScoreSubmitted={handleScoreSubmitted}

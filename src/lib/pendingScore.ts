@@ -1,35 +1,50 @@
-import { GameApiError, submitScore } from './gameClient';
+import { GameApiError, submitScore, type ClaimedResult } from './gameClient';
+import type { RunRecording } from '../game';
 
-const STORAGE_KEY = 'icy_tower_pending_scores';
-const MAX_ENTRIES = 20;
+// v2: entries carry the input recording (a few KB each) instead of bare numbers.
+// Editing one is harmless: the server replays the inputs and computes the score itself.
+const STORAGE_KEY = 'icy_tower_pending_runs_v2';
+const LEGACY_STORAGE_KEY = 'icy_tower_pending_scores';
+const MAX_ENTRIES = 5;
 
 export interface PendingScore {
   id: string;
   userCode: string;
   runToken: string;
-  score: number;
-  maxFloor: number;
-  maxCombo: number;
+  recording: RunRecording;
+  claimed: ClaimedResult;
   ts: number;
 }
 
-export type PendingRun = Pick<PendingScore, 'userCode' | 'runToken' | 'score' | 'maxFloor' | 'maxCombo'>;
+export type PendingRun = Pick<PendingScore, 'userCode' | 'runToken' | 'recording' | 'claimed'>;
 
 function isPendingScore(value: unknown): value is PendingScore {
   if (!value || typeof value !== 'object') return false;
   const v = value as Record<string, unknown>;
+  const recording = v.recording as Record<string, unknown> | null | undefined;
+  const claimed = v.claimed as Record<string, unknown> | null | undefined;
   return (
     typeof v.id === 'string' &&
     typeof v.userCode === 'string' &&
     typeof v.runToken === 'string' &&
-    typeof v.score === 'number' &&
-    typeof v.maxFloor === 'number' &&
-    typeof v.maxCombo === 'number' &&
+    !!recording &&
+    typeof recording.header === 'object' &&
+    Array.isArray(recording.inputs) &&
+    !!claimed &&
+    typeof claimed.score === 'number' &&
+    typeof claimed.maxFloor === 'number' &&
+    typeof claimed.maxCombo === 'number' &&
     typeof v.ts === 'number'
   );
 }
 
 function readQueue(): PendingScore[] {
+  try {
+    // Old-format entries (bare numbers) can no longer be submitted; drop them.
+    localStorage.removeItem(LEGACY_STORAGE_KEY);
+  } catch {
+    // Storage unavailable.
+  }
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
     return Array.isArray(parsed) ? parsed.filter(isPendingScore) : [];
@@ -71,7 +86,7 @@ export function flushPendingScores(): Promise<number> {
       let accepted = 0;
       for (const entry of readQueue()) {
         try {
-          const res = await submitScore(entry.userCode, entry.runToken, entry.score, entry.maxFloor, entry.maxCombo, []);
+          const res = await submitScore(entry.userCode, entry.runToken, entry.recording, entry.claimed, []);
           if (res.success) {
             removePendingScore(entry.id);
             accepted += 1;
