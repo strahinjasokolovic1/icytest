@@ -4,6 +4,7 @@ import { sound } from '../lib/audio';
 import { ScoreResponse, User } from '../types';
 import { GameApiError, submitScore as submitScoreToServer } from '../lib/gameClient';
 import { queuePendingScore, removePendingScore } from '../lib/pendingScore';
+import type { RunRecording } from '../game';
 import { SkinAvatar } from './SkinAvatar';
 import { StatPlate } from './StatPlate';
 import { Trophy, RotateCcw, Flame, Layers, Home } from 'lucide-react';
@@ -15,6 +16,8 @@ interface GameOverModalProps {
   user: User | null;
   /** Per-run token from startGameRun(), required to submit this run's score. */
   runToken: string;
+  /** The run's input log; the server replays it to compute the official score. */
+  recording: RunRecording;
   onRetry: () => void;
   onGoToMenu: () => void;
   onScoreSubmitted: (updatedUser: User) => void;
@@ -26,12 +29,16 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   maxCombo,
   user,
   runToken,
+  recording,
   onRetry,
   onGoToMenu,
   onScoreSubmitted,
 }) => {
   const [submissionResult, setSubmissionResult] = useState<ScoreResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  // Shown when the server definitively refused the run (4xx), e.g. the replay
+  // did not match, or the page is an outdated build.
+  const [rejection, setRejection] = useState<string | null>(null);
 
   // The modal is mounted once per finished run, so the run is sent once no matter how
   // often the parent re-renders (or how the effect is re-invoked in StrictMode).
@@ -50,7 +57,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
     setLoading(true);
 
     try {
-      const data = await submitScoreToServer(user.userCode, runToken, score, maxFloor, maxCombo);
+      const data = await submitScoreToServer(user.userCode, runToken, recording, { score, maxFloor, maxCombo });
       if (!data.success) throw new Error('Server nije potvrdio rezultat.');
 
       if (pendingIdRef.current) {
@@ -76,20 +83,22 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
     } catch (err) {
       console.error('Error submitting score:', err);
       const retryable = err instanceof GameApiError && err.retryable;
+      if (!retryable && mountedRef.current) {
+        setRejection(err instanceof Error && err.message ? err.message : 'Rezultat nije prihvaćen.');
+      }
       if (retryable && !pendingIdRef.current) {
         // Keep the run on this device; it is resent on the next app start.
         pendingIdRef.current = queuePendingScore({
           userCode: user.userCode,
           runToken,
-          score,
-          maxFloor,
-          maxCombo,
+          recording,
+          claimed: { score, maxFloor, maxCombo },
         });
       }
     } finally {
       if (mountedRef.current) setLoading(false);
     }
-  }, [user, runToken, score, maxFloor, maxCombo]);
+  }, [user, runToken, recording, score, maxFloor, maxCombo]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -166,6 +175,15 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
                   <Trophy className="w-3.5 h-3.5" strokeWidth={3} />
                   <span>#{submissionResult.rank} mesto</span>
                 </span>
+              </div>
+            )}
+
+            {rejection && (
+              <div
+                role="alert"
+                className="bg-s2s-error text-white border-[3px] border-s2s-ink px-3 py-2 text-xs font-body font-bold text-center"
+              >
+                Rezultat nije upisan: {rejection}
               </div>
             )}
           </div>

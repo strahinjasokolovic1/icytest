@@ -50,11 +50,16 @@ export interface ComboState {
   anchorY: number | null;
 }
 
+/**
+ * Everything the player can influence in one physics step. This is exactly what gets
+ * recorded and replayed on the server, so it must contain only discrete values: tilt
+ * is an integer in [-TILT_STEPS, TILT_STEPS] (0 = tilt off or inside the dead zone),
+ * already shaped on the client (see quantizeTilt).
+ */
 export interface InputState {
   left: boolean;
   right: boolean;
   tilt: number;
-  tiltEnabled: boolean;
   jump: boolean;
   autoJump: boolean;
 }

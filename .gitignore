@@ -7,7 +7,9 @@ coverage/
 .env*
 
 .claude/
-supabase/
+# supabase/ itself is tracked now: the edge function and migrations belong in git.
+supabase/.temp/
+supabase/.branches/
 game-api-fixed.txt
 submit-game-score-fixed.sql
 

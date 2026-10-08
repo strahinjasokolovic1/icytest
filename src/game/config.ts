@@ -24,6 +24,25 @@ export const GROUND_Y = LIQUID_SURFACE_Y - TILE_SIZE - 12;
 export const FIXED_DT = 1 / 60;
 export const MAX_PHYSICS_STEPS = 5;
 
+/**
+ * Bump on ANY change to gameplay (physics, constants, platform generation, scoring).
+ * The server replays runs with its own copy of the engine and rejects recordings
+ * made by a different version, since they would replay differently.
+ */
+export const ENGINE_VERSION = 2;
+
+/**
+ * The simulation always sees a 480x640 view, on every device. Camera, liquid and
+ * death depend on view height, so a taller simulated view on phones made the game
+ * easier there (and let a player bounce on a spring forever), and made runs depend
+ * on the screen. Tall screens now only draw more of the tower above (see the render
+ * offset in IcyTowerCanvas).
+ */
+export const SIM_VIEW = { width: CANVAS_WIDTH, height: CANVAS_HEIGHT } as const;
+
+/** Tilt is recorded as an integer in [-TILT_STEPS, TILT_STEPS]; the engine divides it back. */
+export const TILT_STEPS = 50;
+
 export const GAME = {
   PLAYER: {
     acceleration: 0.85 * 3600,

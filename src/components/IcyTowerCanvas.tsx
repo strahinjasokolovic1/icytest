@@ -15,13 +15,19 @@ import { Volume2, VolumeX, Pause, Play, Zap, Home, ChevronLeft, ChevronRight, Co
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
+  ENGINE_VERSION,
   FIXED_DT,
   GAME,
   MAX_CANVAS_HEIGHT,
   MAX_PHYSICS_STEPS,
+  SIM_VIEW,
   WALL_THICKNESS,
   GameWorld,
+  InputRecorder,
+  quantizeTilt,
   type GameEvent,
+  type InputState,
+  type RunRecording,
 } from '../game';
 import {
   createToxicBubbles,
@@ -48,8 +54,13 @@ interface IcyTowerCanvasProps {
   globalTopScore: number;
   globalTopUser: string;
   autoStart?: boolean;
-  onGameOver: (score: number, maxFloor: number, maxCombo: number) => void;
+  /** Platform-layout seed for this run, issued by the server with the run token. */
+  seed: number;
+  /** `recording` is what the server replays to compute the real score. */
+  onGameOver: (score: number, maxFloor: number, maxCombo: number, recording: RunRecording) => void;
   onExitToMenu?: () => void;
+  /** Starting a new run needs a new run token (and seed), so restarts go through the parent. */
+  onRestartRequest?: () => void;
 }
 
 export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
@@ -57,8 +68,10 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
   globalTopScore,
   globalTopUser,
   autoStart = false,
+  seed,
   onGameOver,
   onExitToMenu,
+  onRestartRequest,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -97,6 +110,11 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === '1'
   );
   const canvasSizeRef = useRef({ width: CANVAS_WIDTH, height: CANVAS_HEIGHT });
+  // Input log of the current run, and how it started; sent to the server at game over.
+  const recorderRef = useRef(new InputRecorder());
+  const runHeaderRef = useRef({ v: ENGINE_VERSION, seed, desktopStart: true });
+  const onRestartRequestRef = useRef(onRestartRequest);
+  onRestartRequestRef.current = onRestartRequest;
   const stageRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -132,10 +150,14 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     toxicBubblesRef.current = createToxicBubbles();
     particlesRef.current = [];
     comboPopupsRef.current = [];
+    const desktopStart = isDesktopRef.current;
     worldRef.current.reset({
       avatar: user?.avatar || 'default',
-      desktopStart: isDesktopRef.current,
+      desktopStart,
+      seed,
     });
+    recorderRef.current = new InputRecorder();
+    runHeaderRef.current = { v: ENGINE_VERSION, seed, desktopStart };
     gameStateRef.current.isPlaying = true;
     gameStateRef.current.isPaused = false;
     setIsPlaying(true);
@@ -282,7 +304,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
       }
 
       if (e.code === 'KeyR' && !gameStateRef.current.isPlaying) {
-        startGame();
+        // A new run needs a fresh run token and seed from the server.
+        onRestartRequestRef.current?.();
       }
 
       if (e.code === 'KeyF') {
@@ -319,6 +342,12 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
     let lastHudMs = 0;
     let physicsAccumulator = 0;
 
+    // The simulation always uses a 640-high view (SIM_VIEW). A taller phone canvas
+    // draws the extra height above it, so the liquid (the death line) stays at the
+    // bottom of the screen and the player just sees more of the tower ahead.
+    const viewCameraY = (world: GameWorld) =>
+      world.cameraY - Math.max(0, canvasSizeRef.current.height - SIM_VIEW.height);
+
     const handleGameEvent = (event: GameEvent, world: GameWorld) => {
       const player = world.player;
       switch (event.type) {
@@ -348,7 +377,7 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
             `${event.label} +${event.scoreAdded}`,
             event.scoreAdded,
             player.x,
-            player.y - world.cameraY
+            player.y - viewCameraY(world)
           );
           if (event.comboCount >= 2) {
             sound.playCombo(event.comboCount);
@@ -360,13 +389,13 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
           addParticles(event.x, event.y, S2S.yellow, 8, true);
           addParticles(event.x, event.y, S2S.white, 6, true);
           addParticles(event.x, event.y, S2S.blue, 6, true);
-          triggerComboPopup('NITRO! +2000', 2000, player.x, player.y - world.cameraY, S2S.yellow);
+          triggerComboPopup('NITRO! +2000', 2000, player.x, player.y - viewCameraY(world), S2S.yellow);
           break;
         }
         case 'spring': {
           sound.playSuperJump(3);
           addParticles(event.x, event.y, S2S.yellow, 16);
-          triggerComboPopup('SUPER JUMP!', 300, player.x, player.y - world.cameraY, S2S.yellow);
+          triggerComboPopup('SUPER JUMP!', 300, player.x, player.y - viewCameraY(world), S2S.yellow);
           break;
         }
         case 'vanish': {
@@ -386,7 +415,10 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
           gameStateRef.current.isPlaying = false;
           setIsPlaying(false);
           sound.playGameOver();
-          onGameOver(world.score, world.maxFloorReached, world.maxCombo);
+          onGameOver(world.score, world.maxFloorReached, world.maxCombo, {
+            header: runHeaderRef.current,
+            inputs: recorderRef.current.toArray(),
+          });
           break;
         default:
           break;
@@ -418,21 +450,19 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         physicsAccumulator -= FIXED_DT;
         physicsSteps += 1;
 
-        const events = world.step(
-          {
-            left: keysRef.current['ArrowLeft'] || keysRef.current['KeyA'] || touchLeftRef.current,
-            right: keysRef.current['ArrowRight'] || keysRef.current['KeyD'] || touchRightRef.current,
-            tilt: tiltEnabledRef.current ? tiltAngleRef.current : 0,
-            tiltEnabled: tiltEnabledRef.current,
-            jump:
-              !!keysRef.current['Space'] ||
-              !!keysRef.current['KeyW'] ||
-              !!keysRef.current['ArrowUp'],
-            autoJump: !isDesktopRef.current || autoJumpRef.current,
-          },
-          FIXED_DT,
-          { width: canvasWidth, height: canvasHeight }
-        );
+        const input: InputState = {
+          left: !!(keysRef.current['ArrowLeft'] || keysRef.current['KeyA'] || touchLeftRef.current),
+          right: !!(keysRef.current['ArrowRight'] || keysRef.current['KeyD'] || touchRightRef.current),
+          tilt: quantizeTilt(tiltEnabledRef.current, tiltAngleRef.current),
+          jump:
+            !!keysRef.current['Space'] ||
+            !!keysRef.current['KeyW'] ||
+            !!keysRef.current['ArrowUp'],
+          autoJump: !isDesktopRef.current || autoJumpRef.current,
+        };
+        // Record exactly what the engine gets, before it gets it.
+        recorderRef.current.push(input);
+        const events = world.step(input);
 
         for (const event of events) {
           handleGameEvent(event, world);
@@ -460,13 +490,14 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
         typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
       ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+      const renderCameraY = viewCameraY(world);
 
       // Background: blue paper that darkens to black as the climb progresses
       const wallColor = drawBackground(
         ctx,
         canvasWidth,
         canvasHeight,
-        world.cameraY,
+        renderCameraY,
         altitude01(world.maxFloorReached),
         time,
         reducedMotion
@@ -475,13 +506,13 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
 
       // World space: everything below scrolls with the camera
       ctx.save();
-      ctx.translate(0, -world.cameraY);
+      ctx.translate(0, -renderCameraY);
       drawTargetMarkers(ctx, canvasWidth, {
         playerMaxFloor: user?.maxFloor ?? 0,
         globalTopScore,
         globalTopUser,
       });
-      drawPlatforms(ctx, world.platforms, world.cameraY, canvasHeight, time, reducedMotion);
+      drawPlatforms(ctx, world.platforms, renderCameraY, canvasHeight, time, reducedMotion);
       drawParticles(ctx, particlesRef.current, visualScale);
       drawPlayer(ctx, world.player);
       ctx.restore();
@@ -625,7 +656,8 @@ export const IcyTowerCanvas: React.FC<IcyTowerCanvasProps> = ({
               </div>
             )}
 
-            <StartButton onClick={startGame} className="w-full max-w-xs" />
+            {/* After a run, a new one needs a new run token (and seed) from the parent. */}
+            <StartButton onClick={onRestartRequest ?? startGame} className="w-full max-w-xs" />
           </div>
         )}
 
