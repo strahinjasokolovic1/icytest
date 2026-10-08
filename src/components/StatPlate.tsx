@@ -1,4 +1,5 @@
 import React from 'react';
+import { FitText } from './FitText';
 
 interface StatPlateProps {
   label: string;
@@ -23,7 +24,7 @@ export const StatPlate: React.FC<StatPlateProps> = ({
   labelClassName = 'text-[10px] text-s2s-blue',
   valueClassName = 'text-lg',
 }) => (
-  <div className={`s2s-plate ${plateClassName}`}>
+  <div className={`s2s-plate min-w-0 ${plateClassName}`}>
     <div className={`s2s-plate-in ${innerClassName}`}>
       <span
         className={`${labelClassName} font-display font-black uppercase tracking-wider flex items-center justify-center gap-1`}
@@ -31,7 +32,7 @@ export const StatPlate: React.FC<StatPlateProps> = ({
         {icon}
         {label}
       </span>
-      <span className={`${valueClassName} font-display font-black block leading-tight mt-0.5`}>{value}</span>
+      <FitText className={`${valueClassName} font-display font-black leading-tight mt-0.5`}>{value}</FitText>
     </div>
   </div>
 );

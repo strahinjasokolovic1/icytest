@@ -8,6 +8,9 @@
 
 export const CANVAS_WIDTH = 480;
 export const CANVAS_HEIGHT = 640;
+// Tallest world view (≈ a 9:19.5 phone). Taller screens are letterboxed so an
+// extra-tall window can't reveal more of the tower.
+export const MAX_CANVAS_HEIGHT = 1040;
 export const LIQUID_HEIGHT = 100;
 export const TILE_SIZE = 32;
 export const PLAYER_SIZE = 48;
@@ -20,6 +23,25 @@ export const GROUND_Y = LIQUID_SURFACE_Y - TILE_SIZE - 12;
 
 export const FIXED_DT = 1 / 60;
 export const MAX_PHYSICS_STEPS = 5;
+
+/**
+ * Bump on ANY change to gameplay (physics, constants, platform generation, scoring).
+ * The server replays runs with its own copy of the engine and rejects recordings
+ * made by a different version, since they would replay differently.
+ */
+export const ENGINE_VERSION = 2;
+
+/**
+ * The simulation always sees a 480x640 view, on every device. Camera, liquid and
+ * death depend on view height, so a taller simulated view on phones made the game
+ * easier there (and let a player bounce on a spring forever), and made runs depend
+ * on the screen. Tall screens now only draw more of the tower above (see the render
+ * offset in IcyTowerCanvas).
+ */
+export const SIM_VIEW = { width: CANVAS_WIDTH, height: CANVAS_HEIGHT } as const;
+
+/** Tilt is recorded as an integer in [-TILT_STEPS, TILT_STEPS]; the engine divides it back. */
+export const TILT_STEPS = 50;
 
 export const GAME = {
   PLAYER: {
@@ -47,13 +69,19 @@ export const GAME = {
   COMBO: {
     timeout: 2.6,
     scoreMultiplier: 120,
+    // A wall hit only extends the combo if the player climbed at least half of the
+    // minimum floor gap since the last scored hit, so bouncing wall-to-wall in place
+    // scores nothing. Half, not a full floor: hits land at different points of the
+    // jump arc, so a player climbing one floor per hit can still show less than a
+    // full gap between two hits.
+    minClimbPerHit: 46,
   },
   PLATFORM: {
     minWidth: TILE_SIZE * 3,
     maxWidth: TILE_SIZE * 5,
     lateMinWidth: TILE_SIZE * 2,
     minVerticalGap: 92,
-    maxVerticalGap: 148,
+    maxVerticalGap: 170,
     minHorizontalGap: TILE_SIZE,
     maxHorizontalShift: 220,
     generationDistance: 28,
@@ -70,7 +98,10 @@ export const GAME = {
     vanishDelay: 0.3,
   },
   CAMERA: {
-    followThreshold: 0.42,
+    // The camera keeps the player this far above the bottom edge on every screen
+    // size (0.58 of the base 640px view), so a taller view only shows more of the
+    // tower ahead and never adds room to fall before the liquid.
+    bottomOffset: 0.58 * CANVAS_HEIGHT,
     followSpeed: 0.16,
   },
   DIFFICULTY: {

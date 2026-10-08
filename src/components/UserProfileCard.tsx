@@ -2,10 +2,12 @@ import React, { useState } from 'react';
 import { User } from '../types';
 import { Skin, getSkin } from '../lib/skins';
 import { updateProfile } from '../lib/gameClient';
+import { normalizeUsername, usernameError } from '../lib/username';
 import { SkinAvatar } from './SkinAvatar';
 import { SkinPicker } from './SkinPicker';
 import { StartButton } from './StartButton';
 import { StatPlate } from './StatPlate';
+import { FitText } from './FitText';
 import { Brand } from './Brand';
 import { getIsDesktopPlayfield } from '../lib/device';
 import { useAutoJump } from '../lib/prefs';
@@ -23,6 +25,7 @@ import {
   Loader2,
   Play,
   Zap,
+  Shirt,
 } from 'lucide-react';
 
 interface UserProfileCardProps {
@@ -41,7 +44,8 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
   onUserUpdated,
 }) => {
   const [copied, setCopied] = useState(false);
-  const [isEditing, setIsEditing] = useState(false);
+  // 'avatar' opens a character-only picker; 'profile' edits the name and character.
+  const [editMode, setEditMode] = useState<'profile' | 'avatar' | null>(null);
   const [newUsername, setNewUsername] = useState(user.username);
   const [selectedAvatar, setSelectedAvatar] = useState<Skin>(
     getSkin(user.avatar)
@@ -57,18 +61,22 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleOpenEdit = () => {
+  const handleOpenEdit = (mode: 'profile' | 'avatar') => {
     setNewUsername(user.username);
     setSelectedAvatar(getSkin(user.avatar));
     setError(null);
-    setIsEditing(true);
+    setEditMode(mode);
   };
+  const closeEdit = () => setEditMode(null);
 
   const handleSaveProfile = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const trimmed = newUsername.trim();
-    if (!trimmed) {
-      setError('Unesite nadimak');
+    const trimmed = normalizeUsername(newUsername);
+    // Only a changed name is checked, so a player with an older name that the
+    // current rule rejects can still change just the avatar.
+    const nameError = trimmed === user.username ? null : usernameError(trimmed);
+    if (nameError) {
+      setError(nameError);
       return;
     }
 
@@ -82,7 +90,7 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
       }
 
       onUserUpdated(data.user);
-      setIsEditing(false);
+      setEditMode(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Greška pri čuvanju.');
     } finally {
@@ -90,38 +98,44 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
     }
   };
 
-  const currentAvatarInfo = getSkin(user.avatar);
-
   return (
     <>
       <div className="s2s-plate s2s-plate--torn s2s-plate--lg w-full h-full min-h-0">
         <div className="s2s-plate-in p-4 h-full min-h-0 text-s2s-ink flex flex-col items-center text-center relative overflow-hidden">
-          <div
-            onClick={handleOpenEdit}
-            className="relative cursor-pointer group bg-s2s-blue border-[3px] border-s2s-ink p-3 -rotate-2 hover:rotate-0 transition-[rotate] shadow-[5px_5px_0_var(--color-s2s-yellow)]"
+          <button
+            type="button"
+            onClick={() => handleOpenEdit('avatar')}
+            className="relative cursor-pointer group bg-s2s-blue border-[3px] border-s2s-ink p-3 -rotate-2 hover:rotate-0 transition-[rotate] shadow-[5px_5px_0_var(--color-s2s-yellow)] s2s-focus"
             title="Promeni lika"
+            aria-label="Promeni lika"
           >
             <SkinAvatar avatarId={user.avatar} size={70} showGlow />
             <div className="absolute inset-0 bg-s2s-ink/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-              <Pencil className="w-6 h-6 text-s2s-yellow" strokeWidth={3} />
+              <Shirt className="w-7 h-7 text-s2s-yellow" strokeWidth={3} />
             </div>
-            <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 bg-s2s-blue-dark border-2 border-s2s-ink text-white text-[9px] font-display font-black px-2 py-0.5 uppercase whitespace-nowrap rotate-2">
-              <Brand>{currentAvatarInfo.tag}</Brand>
-            </div>
-          </div>
+            {/* Always visible (touch has no hover): marks the avatar as editable. */}
+            <span className="absolute -top-2.5 -right-2.5 bg-s2s-yellow border-2 border-s2s-ink p-1 rotate-6 group-hover:rotate-0 transition-[rotate]">
+              <Pencil className="w-3.5 h-3.5 text-s2s-ink" strokeWidth={3} />
+            </span>
+            {/* Sits where the skin tag used to, so it adds no height to the fixed-height card. */}
+            <span className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 inline-flex items-center gap-1 bg-s2s-yellow text-s2s-ink border-2 border-s2s-ink px-2 py-0.5 text-[10px] font-display font-black uppercase tracking-wider whitespace-nowrap rotate-2 shadow-[2px_2px_0_var(--color-s2s-ink)] group-hover:bg-white transition-colors">
+              <Shirt className="w-3 h-3" strokeWidth={3} />
+              Promeni lika
+            </span>
+          </button>
 
           {/* Name plate */}
           <div className="mt-6 relative w-full max-w-sm">
             <div
               className="bg-s2s-blue text-white px-6 py-3 flex items-center justify-center gap-2 min-w-0 [clip-path:polygon(4.5%_0,78%_10%,98%_27%,96.5%_96%,0_100%)]"
             >
-              <h2 className="text-3xl sm:text-4xl font-display font-black uppercase truncate tracking-tight leading-[0.9]">
-                {user.username}
+              <h2 className="min-w-0 text-3xl sm:text-4xl font-display font-black uppercase tracking-tight leading-[0.9]">
+                <FitText>{user.username}</FitText>
               </h2>
               <button
-                onClick={handleOpenEdit}
+                onClick={() => handleOpenEdit('profile')}
                 className="p-1.5 bg-white text-s2s-ink border-2 border-s2s-ink hover:bg-s2s-yellow transition-colors shrink-0 s2s-focus"
-                title="Izmeni ime ili lika"
+                title="Izmeni nadimak"
               >
                 <Pencil className="w-3.5 h-3.5" strokeWidth={3} />
               </button>
@@ -143,30 +157,30 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
             {copied ? <Check className="w-3 h-3 text-s2s-yellow" strokeWidth={3} /> : <Copy className="w-3 h-3" strokeWidth={3} />}
           </button>
 
-          <div className="flex-1 min-h-0 w-full flex items-center justify-center py-3">
+          <div className="flex-1 min-h-0 w-full flex items-center justify-center py-2">
           <div className="grid grid-cols-2 gap-3 lg:gap-6 w-full max-w-[16rem] lg:max-w-md">
             <StatPlate
               label="REKORD"
               value={user.highScore.toLocaleString()}
               icon={<Award className="w-3 h-3 lg:w-4 lg:h-4" strokeWidth={3} />}
               plateClassName="s2s-plate--y s2s-tilt-a"
-              innerClassName="px-2 py-1.5 lg:px-4 lg:py-4 text-center"
+              innerClassName="px-2 py-1.5 lg:px-4 lg:py-2 text-center"
               labelClassName="text-[10px] lg:text-sm text-s2s-blue"
-              valueClassName="text-base lg:text-4xl"
+              valueClassName="text-base lg:text-3xl"
             />
             <StatPlate
               label="SPRAT"
               value={user.maxFloor}
               icon={<Layers className="w-3 h-3 lg:w-4 lg:h-4" strokeWidth={3} />}
               plateClassName="s2s-plate--y s2s-tilt-b"
-              innerClassName="px-2 py-1.5 lg:px-4 lg:py-4 text-center"
+              innerClassName="px-2 py-1.5 lg:px-4 lg:py-2 text-center"
               labelClassName="text-[10px] lg:text-sm text-s2s-blue"
-              valueClassName="text-base lg:text-4xl"
+              valueClassName="text-base lg:text-3xl"
             />
           </div>
           </div>
 
-          <div className="pt-3 w-full max-w-sm space-y-2">
+          <div className="pt-2 w-full max-w-sm space-y-2">
             {showAutoJump && (
               <button
                 type="button"
@@ -195,7 +209,7 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
       </div>
 
       {/* EDIT PROFILE MODAL */}
-      {isEditing && (
+      {editMode && (
         <div className="fixed inset-0 bg-s2s-ink/75 flex p-4 z-50 animate-fade-in text-white overflow-y-auto">
           <div className="s2s-plate s2s-plate--torn s2s-plate--lg w-full max-w-md m-auto">
             <div className="s2s-plate-in p-6 text-s2s-ink">
@@ -203,14 +217,18 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
               <div className="flex items-center justify-between pb-3 border-b-[3px] border-s2s-blue mb-6">
                 <div className="flex items-center space-x-2.5">
                   <div className="p-2 bg-s2s-yellow border-[3px] border-s2s-ink -rotate-3">
-                    <Pencil className="w-4 h-4" strokeWidth={3} />
+                    {editMode === 'avatar' ? (
+                      <Shirt className="w-4 h-4" strokeWidth={3} />
+                    ) : (
+                      <Pencil className="w-4 h-4" strokeWidth={3} />
+                    )}
                   </div>
                   <h3 className="text-xl font-display font-black uppercase tracking-wide text-s2s-blue">
-                    IZMENA PROFILA
+                    {editMode === 'avatar' ? 'IZABERI LIKA' : 'IZMENA PROFILA'}
                   </h3>
                 </div>
                 <button
-                  onClick={() => setIsEditing(false)}
+                  onClick={closeEdit}
                   className="s2s-btn !p-1.5 s2s-focus"
                   aria-label="Zatvori"
                 >
@@ -226,6 +244,7 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
 
               <form onSubmit={handleSaveProfile} className="space-y-6">
                 {/* Username Input */}
+                {editMode === 'profile' && (
                 <div>
                   <div className="group relative">
                     <label className="s2s-field-label">NADIMAK</label>
@@ -240,18 +259,43 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
                     />
                   </div>
                 </div>
+                )}
+
+                {/* Big preview of the picked character (character-only mode) */}
+                {editMode === 'avatar' && (
+                  <div className="flex items-center gap-4">
+                    <div className="shrink-0 bg-s2s-blue border-[3px] border-s2s-ink p-3 -rotate-2 shadow-[5px_5px_0_var(--color-s2s-yellow)]">
+                      <SkinAvatar avatarId={selectedAvatar.id} size={84} showGlow />
+                    </div>
+                    <div className="min-w-0 text-left">
+                      <div className="text-2xl font-display font-black uppercase leading-none">
+                        <FitText>
+                          <Brand>{selectedAvatar.tag}</Brand>
+                        </FitText>
+                      </div>
+                      <p className="mt-1 text-xs font-body font-bold text-s2s-ink/70">{selectedAvatar.flavor}</p>
+                      {selectedAvatar.id === user.avatar && (
+                        <span className="mt-2 inline-block bg-s2s-ink text-white text-[10px] font-display font-black uppercase tracking-wider px-2 py-0.5">
+                          Trenutni lik
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {/* Skin Selector Grid */}
                 <div>
-                  <span className="inline-block mb-3 px-3 py-1 bg-s2s-ink text-white text-xs font-display font-black uppercase tracking-wide -rotate-2">
-                    IZABERI LIKA
-                  </span>
+                  {editMode === 'profile' && (
+                    <span className="inline-block mb-3 px-3 py-1 bg-s2s-ink text-white text-xs font-display font-black uppercase tracking-wide -rotate-2">
+                      IZABERI LIKA
+                    </span>
+                  )}
                   <SkinPicker
                     selectedId={selectedAvatar.id}
                     onSelect={setSelectedAvatar}
                     size={52}
                     gridClassName="grid grid-cols-2 sm:grid-cols-4 gap-3"
-                    className="max-h-[240px] overflow-y-auto p-1 custom-scrollbar"
+                    className="max-h-[240px] overflow-y-auto p-3 custom-scrollbar"
                     labelClassName="text-[10px]"
                   />
                 </div>
@@ -260,7 +304,7 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
                 <div className="flex items-center gap-4 pt-1">
                   <button
                     type="button"
-                    onClick={() => setIsEditing(false)}
+                    onClick={closeEdit}
                     disabled={isSaving}
                     className="w-1/3 s2s-plate s2s-plate--k s2s-press s2s-focus"
                   >
@@ -280,7 +324,7 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
                       ) : (
                         <>
                           <Save className="w-4 h-4" strokeWidth={3} />
-                          <span>SAČUVAJ IZMENE</span>
+                          <span>{editMode === 'avatar' ? 'SAČUVAJ LIKA' : 'SAČUVAJ IZMENE'}</span>
                         </>
                       )}
                     </span>

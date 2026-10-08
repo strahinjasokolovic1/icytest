@@ -1,10 +1,20 @@
-import { GAME, jumpImpulse } from './config';
+import { GAME, TILT_STEPS, jumpImpulse } from './config';
 import type { InputState, PlayerState } from './types';
 
+/**
+ * Client side only: turns a raw tilt reading in [-1, 1] into the recorded integer.
+ * Math.pow is not guaranteed to give bit-identical results across browsers, so it
+ * runs here, before rounding, and the engine only ever sees the rounded integer.
+ */
+export function quantizeTilt(tiltEnabled: boolean, rawTilt: number): number {
+  if (!tiltEnabled || !Number.isFinite(rawTilt) || Math.abs(rawTilt) <= 0.09) return 0;
+  const clamped = Math.max(-1, Math.min(1, rawTilt));
+  const shaped = Math.sign(clamped) * Math.pow(Math.abs(clamped), 1.12);
+  return Math.round(shaped * TILT_STEPS);
+}
+
 export function analogInput(input: InputState): number {
-  if (input.tiltEnabled && Math.abs(input.tilt) > 0.09) {
-    return Math.sign(input.tilt) * Math.pow(Math.abs(input.tilt), 1.12);
-  }
+  if (input.tilt !== 0) return input.tilt / TILT_STEPS;
   if (input.left && !input.right) return -1;
   if (input.right && !input.left) return 1;
   return 0;

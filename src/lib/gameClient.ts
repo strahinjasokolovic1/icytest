@@ -1,6 +1,7 @@
 import { getSupabase } from './supabaseClient';
 import { getSessionToken, setSessionToken } from './session';
 import type { LeaderboardEntry, ScoreResponse, User } from '../types';
+import type { RunRecording } from '../game';
 
 export class GameApiError extends Error {
   /** HTTP status of the response, or 0 when no response arrived (network failure). */
@@ -20,6 +21,17 @@ export class GameApiError extends Error {
     return this.status === 0 || this.status === 429 || this.status >= 500;
   }
 }
+
+// Poruke biblioteke (npr. "Failed to send a request to the Edge Function") su na
+// engleskom i ne kažu igraču šta da uradi, pa se ne prikazuju direktno.
+const OFFLINE_MESSAGE = 'Nema internet konekcije. Proverite vezu i pokušajte ponovo.';
+const UNREACHABLE_MESSAGE = 'Server trenutno nije dostupan. Pokušajte ponovo za par trenutaka.';
+const SERVER_ERROR_MESSAGE = 'Greška pri pozivu servera. Pokušajte ponovo.';
+
+const networkErrorMessage = () =>
+  typeof navigator !== 'undefined' && navigator.onLine === false
+    ? OFFLINE_MESSAGE
+    : UNREACHABLE_MESSAGE;
 
 /**
  * `withSession` attaches the stored session token; the raw access code is never
@@ -53,12 +65,12 @@ async function invokeGameApi<T>(
       try {
         serverMessage = ((await response.json()) as { error?: string }).error ?? '';
       } catch {
-        // Body was not JSON; fall back to the client error message.
+        // Telo odgovora nije JSON; prikazuje se opšta poruka na srpskom.
       }
       const retryAfterHeader = response.headers.get('Retry-After');
       const retryAfterMs = retryAfterHeader ? Number(retryAfterHeader) * 1000 : undefined;
       const gameApiError = new GameApiError(
-        serverMessage || error.message || 'Greška pri pozivu servera.',
+        serverMessage || SERVER_ERROR_MESSAGE,
         response.status,
         retryAfterMs
       );
@@ -69,7 +81,8 @@ async function invokeGameApi<T>(
       }
       throw gameApiError;
     }
-    throw new GameApiError(error.message || 'Greška pri pozivu servera.', 0);
+    // Odgovor nije ni stigao (nema mreže, timeout, blokiran zahtev).
+    throw new GameApiError(networkErrorMessage(), 0);
   }
 
   return data as T;
@@ -100,31 +113,45 @@ export async function updateProfile(
   return invokeGameApi('update-profile', { userCode, username, avatar }, true);
 }
 
-/** Issues a short-lived, per-run token that submitScore must present, binding a claimed score to a real elapsed time. */
-export async function startGameRun(userCode: string): Promise<{ runToken: string }> {
-  return invokeGameApi('start-run', { userCode }, true);
+/**
+ * Issues a short-lived, per-run token and the platform seed for the run. The seed is
+ * signed into the token, so the server replays the run on the same layout.
+ */
+export async function startGameRun(userCode: string): Promise<{ runToken: string; seed: number }> {
+  const data = await invokeGameApi<{ runToken?: unknown; seed?: unknown }>('start-run', { userCode }, true);
+  if (typeof data.runToken !== 'string' || typeof data.seed !== 'number') {
+    throw new GameApiError('Server je vratio neispravan odgovor za partiju.', 500);
+  }
+  return { runToken: data.runToken, seed: data.seed };
+}
+
+/** What the client computed locally. Display only: the server replays `recording` and uses its own numbers. */
+export interface ClaimedResult {
+  score: number;
+  maxFloor: number;
+  maxCombo: number;
 }
 
 const SUBMIT_RETRY_DELAYS_MS = [400, 1200];
 
 /**
- * Sends a finished run. Network errors, 429, and 5xx are retried with backoff
- * (honoring the server's Retry-After on a 429); any other 4xx is thrown
- * immediately since repeating it cannot help.
+ * Sends a finished run: its input recording, which the server replays to compute
+ * the score. Network errors, 429, and 5xx are retried with backoff (honoring the
+ * server's Retry-After on a 429); any other 4xx is thrown immediately since
+ * repeating it cannot help.
  */
 export async function submitScore(
   userCode: string,
   runToken: string,
-  score: number,
-  maxFloor: number,
-  maxCombo: number,
+  recording: RunRecording,
+  claimed: ClaimedResult,
   retryDelaysMs: readonly number[] = SUBMIT_RETRY_DELAYS_MS
 ): Promise<ScoreResponse> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await invokeGameApi<ScoreResponse>(
         'submit-score',
-        { userCode, runToken, score, maxFloor, maxCombo },
+        { userCode, runToken, header: recording.header, inputs: recording.inputs, claimed },
         true
       );
     } catch (err) {

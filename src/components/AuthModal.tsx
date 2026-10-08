@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { User } from '../types';
 import { SKINS, Skin } from '../lib/skins';
 import { loginWithCode, updateProfile } from '../lib/gameClient';
+import { normalizeUsername, usernameError } from '../lib/username';
 import { SkinAvatar } from './SkinAvatar';
 import { SkinPicker } from './SkinPicker';
 import { Brand } from './Brand';
@@ -61,9 +62,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
 
     try {
       if (needsProfile && verifiedCode === cleanCode) {
-        const trimmedName = username.trim();
-        if (!trimmedName) {
-          setError('Unesite nadimak.');
+        const trimmedName = normalizeUsername(username);
+        const nameError = usernameError(trimmedName);
+        if (nameError) {
+          setError(nameError);
           setLoading(false);
           return;
         }
@@ -165,9 +167,25 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
                 }}
                 placeholder="UNESITE KOD"
                 maxLength={20}
-                className="s2s-field font-display text-lg font-black tracking-widest uppercase"
+                className="s2s-field s2s-field--code text-lg tracking-widest uppercase"
                 required
+                aria-describedby={needsProfile ? undefined : "s2s-code-hint"}
               />
+
+              {!needsProfile && (
+                <p
+                  id="s2s-code-hint"
+                  className="mt-3 text-xs font-body font-bold leading-snug text-s2s-ink/70"
+                >
+                  Pristupni kod stiže na vaš mejl nakon prijave na S2S.{' '}
+                  <a
+                    href="https://s2s.fonis.rs/#/prijava"
+                    className="text-s2s-blue underline underline-offset-2 hover:text-s2s-ink"
+                  >
+                    Prijavite se
+                  </a>
+                </p>
+              )}
             </div>
 
             {needsProfile && (
